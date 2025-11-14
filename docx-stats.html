@@ -9,9 +9,6 @@
   .card{background:white;border-radius:12px;padding:18px;box-shadow:0 6px 18px rgba(11,18,32,0.06);max-width:920px;margin:auto}
   h1{margin:0 0 10px;font-size:20px}
   input[type=file]{display:block;margin:8px 0 16px}
-  pre{background:#0b1220;color:#e6eef8;padding:12px;border-radius:8px;overflow:auto}
-  table{border-collapse:collapse;width:100%;margin-top:12px}
-  td,th{padding:8px;border-bottom:1px solid #eef2f7;text-align:left}
   .muted{color:#64748b;font-size:13px}
   .badge{display:inline-block;padding:6px 10px;border-radius:999px;background:#eef2ff;color:#0b4bff;margin-right:8px;font-weight:600}
   .warning{color:#7a2b00;background:#fff3cd;padding:8px;border-radius:6px}
@@ -40,20 +37,8 @@
       <div class="muted small" id="filesize"></div>
     </div>
 
-    <table>
-      <thead>
-        <tr><th>Statistic</th><th>Value</th></tr>
-      </thead>
-      <tbody id="stats-body">
-      </tbody>
-    </table>
-
-    <div id="topwords" style="margin-top:12px"></div>
     <div id="highlighted-segments" style="margin-top:16px"></div>
     <div id="colored-segments" style="margin-top:16px"></div>
-
-    <h3 style="margin-top:18px">Raw document.xml preview (first 20KB)</h3>
-    <pre id="preview"></pre>
   </div>
 
   <p style="margin-top:16px" class="muted small">
@@ -67,10 +52,8 @@
    - Read uploaded .docx as ArrayBuffer.
    - Parse ZIP central/local file headers to find 'word/document.xml' and entries in 'word/media/'.
    - For deflated entries use DecompressionStream('deflate-raw') when available to inflate.
-   - Parse XML (document.xml) by inserting into DOMParser and counting tags / extracting textContent.
-   - Compute stats: paragraphs (<w:p>), characters (textContent length), words (split on whitespace),
-     image count (count media files + r:embed/img references inside document.xml).
-   - Show top words (basic frequency).
+   - Parse XML (document.xml) by inserting into DOMParser.
+   - Detect highlight and custom color segments for display.
 */
 
 const fileInput = document.getElementById('file');
@@ -80,11 +63,8 @@ const progbar = document.querySelector('#progress > i');
 const resultDiv = document.getElementById('result');
 const filenameBadge = document.getElementById('filename');
 const filesizeEl = document.getElementById('filesize');
-const statsBody = document.getElementById('stats-body');
-const topwordsDiv = document.getElementById('topwords');
 const highlightedSegmentsDiv = document.getElementById('highlighted-segments');
 const coloredSegmentsDiv = document.getElementById('colored-segments');
-const preview = document.getElementById('preview');
 
 fileInput.addEventListener('change', async (e) => {
   const f = e.target.files && e.target.files[0];
@@ -118,15 +98,17 @@ fileInput.addEventListener('change', async (e) => {
 
     const decoder = new TextDecoder('utf-8');
     const docXml = decoder.decode(docBytes);
-    preview.textContent = docXml.slice(0, 20000);
     await setProgress(80);
 
     message.textContent = 'Analyzing document...';
-    const stats = analyzeDocumentXml(docXml, zip);
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(docXml, 'application/xml');
+    const { highlightSegments, colorSegments } = findFormattedSegments(doc);
     await setProgress(95);
 
-    // Show stats
-    showStats(stats);
+    resultDiv.style.display = 'block';
+    renderSegments(highlightedSegmentsDiv, 'Highlighted text segments', highlightSegments, 'Highlight color');
+    renderSegments(coloredSegmentsDiv, 'Custom text color segments', colorSegments, 'Text color');
     message.textContent = 'Done.';
     await setProgress(100);
   } catch (err) {
@@ -139,11 +121,8 @@ fileInput.addEventListener('change', async (e) => {
 
 function resetUI(){
   resultDiv.style.display='none';
-  statsBody.innerHTML='';
-  topwordsDiv.innerHTML='';
   highlightedSegmentsDiv.innerHTML='';
   coloredSegmentsDiv.innerHTML='';
-  preview.textContent='';
   message.textContent='No file selected';
 }
 
@@ -259,91 +238,6 @@ async function getFileData(ab, entry){
     throw new Error('Unsupported compression method: ' + entry.compMethod);
   }
 }
-
-// Analyze document.xml text
-function analyzeDocumentXml(xmlText, zip){
-  const parser = new DOMParser();
-  const doc = parser.parseFromString(xmlText, 'application/xml');
-  // remove namespaces when querying: use localName checks
-  const paragraphs = Array.from(doc.getElementsByTagNameNS('*', 'p')).length || Array.from(doc.getElementsByTagName('w:p')).length;
-  // text content
-  const text = doc.documentElement.textContent || '';
-  const charCount = text.length;
-  // compute words: basic split on whitespace, filter empty
-  const words = text.trim().split(/\s+/).filter(Boolean);
-  const wordCount = words.length;
-  // images: count relationships to media or media entries in zip
-  // quick heuristics:
-  const blips = Array.from(doc.getElementsByTagNameNS('*','blip')).length || Array.from(doc.getElementsByTagName('a:blip')).length || 0;
-  // count files under word/media in the zip
-  const mediaFiles = zip.files.filter(f => f.name && f.name.startsWith('word/media/')).length;
-  const imageCount = Math.max(blips, mediaFiles);
-
-  // top words frequency (filter short/common words)
-  const freq = {};
-  for (const w of words){
-    const s = w.replace(/[^\p{L}\p{N}\-']+/gu,'').toLowerCase();
-    if (!s) continue;
-    if (s.length <= 2) continue; // skip very short tokens
-    freq[s] = (freq[s]||0) + 1;
-  }
-  // get top 12
-  const top = Object.entries(freq).sort((a,b)=>b[1]-a[1]).slice(0,12).map(([w,c])=>({w,c}));
-  const { highlightSegments, colorSegments } = findFormattedSegments(doc);
-
-  return {
-    paragraphs,
-    charCount,
-    wordCount,
-    imageCount,
-    mediaFiles,
-    top,
-    rawXmlSnippet: xmlText.slice(0,20000),
-    highlightSegments,
-    colorSegments
-  };
-}
-
-function showStats(stats){
-  resultDiv.style.display = 'block';
-  statsBody.innerHTML = '';
-  addRow('Paragraphs', stats.paragraphs);
-  addRow('Words', stats.wordCount);
-  addRow('Characters', stats.charCount);
-  addRow('Images (heuristic)', stats.imageCount + ' (media files in archive: ' + stats.mediaFiles + ')');
-  if (stats.top && stats.top.length){
-    addRow('Top words', stats.top.map(t=>`${escapeHtml(t.w)} (${t.c})`).join(', ') );
-  } else {
-    addRow('Top words', '—');
-  }
-  preview.textContent = stats.rawXmlSnippet;
-
-  renderSegments(highlightedSegmentsDiv, 'Highlighted text segments', stats.highlightSegments, 'Highlight color');
-  renderSegments(coloredSegmentsDiv, 'Custom text color segments', stats.colorSegments, 'Text color');
-
-  topwordsDiv.innerHTML = '<h4 style="margin-bottom:6px">Top words</h4>';
-  const ul = document.createElement('ol');
-  ul.style.paddingLeft='18px';
-  for (const t of stats.top){
-    const li = document.createElement('li');
-    li.textContent = `${t.w} — ${t.c}`;
-    ul.appendChild(li);
-  }
-  topwordsDiv.appendChild(ul);
-}
-
-function addRow(k,v){
-  const tr = document.createElement('tr');
-  const tdk = document.createElement('td');
-  tdk.textContent = k;
-  const tdv = document.createElement('td');
-  tdv.textContent = v;
-  tr.appendChild(tdk);
-  tr.appendChild(tdv);
-  statsBody.appendChild(tr);
-}
-
-function escapeHtml(s){ return s.replace(/[&<>"']/g, c=>({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' })[c]) }
 
 function renderSegments(container, title, segments, label){
   container.innerHTML = '';
