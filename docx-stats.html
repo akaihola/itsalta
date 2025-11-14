@@ -1,34 +1,4 @@
 <!doctype html>
-<!-- 2025-11-14 from chatgpt.com
-
-# Prompt
-
-Create the simplest possible technology demo which is a single HTML file that accepts an MS Word `.docx` upload and displays some statistics about the document. The demo must run also completely offline without an internet connection.
-
-# Reasoning
-
-Considering how to handle .docx file parsing offline
-
-I need to create a single HTML file that accepts a .docx upload and shows stats. The file has to run offline, so all JS should be embedded. I'll consider using JSZip to parse the .docx, since modern browsers support file handling. Ultimately, I'll include JSZip's minified code directly in the file.
-Deciding on a library for unzip functionality
-
-I’m trying to decide how to handle the .docx unzipper efficiently. Browsers don’t support WebAssembly offline, so I’m leaning towards using a lightweight library like 'fflate', which is around 30-40KB, or perhaps 'JSZip' whose minified version is larger. I’ll include the code directly in the HTML to maintain offline functionality.
-Choosing the right unzipper for the project
-
-I’m going to embed a minimal JSZip v3.7.1 (about 200KB) into the HTML file, as it will support the user's offline requirements. Although browser APIs like DecompressionStream could offer a solution, JSZip seems more straightforward. I’ll skip CDN and include the code directly in the file.
-Opting for JSZip and minimizing complexity
-
-Instead of fully extracting the .docx, I could read it as text and count the <w:p> tags in document.xml. But I need to extract it first. I'm leaning toward using JSZip to handle this efficiently. Since it's getting lengthy, I'll embed a trimmed version of JSZip directly in the HTML.
-
-# Response
-
-Nice — here's a single self-contained HTML file (one index.html) that accepts a .docx upload and extracts simple statistics entirely client-side, with no internet required. It uses a small ZIP reader implemented in the page and the browser's built-in DecompressionStream (if available) to inflate deflated zip entries. It then parses word/document.xml to compute counts (paragraphs, characters, words) and finds media files inside the .docx to count images.
-
-Important compatibility note (read below): the demo works offline in modern Chromium-based browsers (Chrome, Edge) that implement DecompressionStream('deflate-raw'). If your browser does not support DecompressionStream, the page will show an explanatory message and still attempt a very basic fallback (which may fail for compressed entries). If you want a fully cross-browser, robust fallback I can embed a small JS zip library (e.g., fflate or JSZip) into the same single file — tell me and I’ll produce that larger single-file bundle.
-
-Save the code below as docx-stats.html and open it in your browser (double-click). It runs entirely offline.
-
--->
 <html lang="en">
 <head>
 <meta charset="utf-8" />
@@ -79,6 +49,8 @@ Save the code below as docx-stats.html and open it in your browser (double-click
     </table>
 
     <div id="topwords" style="margin-top:12px"></div>
+    <div id="highlighted-segments" style="margin-top:16px"></div>
+    <div id="colored-segments" style="margin-top:16px"></div>
 
     <h3 style="margin-top:18px">Raw document.xml preview (first 20KB)</h3>
     <pre id="preview"></pre>
@@ -110,6 +82,8 @@ const filenameBadge = document.getElementById('filename');
 const filesizeEl = document.getElementById('filesize');
 const statsBody = document.getElementById('stats-body');
 const topwordsDiv = document.getElementById('topwords');
+const highlightedSegmentsDiv = document.getElementById('highlighted-segments');
+const coloredSegmentsDiv = document.getElementById('colored-segments');
 const preview = document.getElementById('preview');
 
 fileInput.addEventListener('change', async (e) => {
@@ -167,6 +141,8 @@ function resetUI(){
   resultDiv.style.display='none';
   statsBody.innerHTML='';
   topwordsDiv.innerHTML='';
+  highlightedSegmentsDiv.innerHTML='';
+  coloredSegmentsDiv.innerHTML='';
   preview.textContent='';
   message.textContent='No file selected';
 }
@@ -183,41 +159,70 @@ function humanBytes(n){
 // Not a full ZIP implementation but enough to find entries and locate their compressed data.
 function parseZip(arrayBuffer){
   const view = new DataView(arrayBuffer);
-  const little = true;
-  const files=[];
-  let pos=0;
   const len = arrayBuffer.byteLength;
-
-  while(pos + 30 < len){
-    const sig = view.getUint32(pos, little);
-    if (sig !== 0x04034b50) break; // not local file header
-    const versionNeeded = view.getUint16(pos+4, little);
-    const flags = view.getUint16(pos+6, little);
-    const compMethod = view.getUint16(pos+8, little);
-    const modTime = view.getUint16(pos+10, little);
-    const modDate = view.getUint16(pos+12, little);
-    const crc32 = view.getUint32(pos+14, little);
-    const compSize = view.getUint32(pos+18, little);
-    const uncompSize = view.getUint32(pos+22, little);
-    const fnameLen = view.getUint16(pos+26, little);
-    const extraLen = view.getUint16(pos+28, little);
-    const fnameStart = pos + 30;
+  const eocdOffset = findEndOfCentralDirectory(view);
+  if (eocdOffset < 0){
+    throw new Error('Could not locate ZIP Central Directory (missing EOCD).');
+  }
+  const centralDirSize = view.getUint32(eocdOffset + 12, true);
+  const centralDirOffset = view.getUint32(eocdOffset + 16, true);
+  const files = [];
+  let pos = centralDirOffset;
+  const end = centralDirOffset + centralDirSize;
+  while (pos + 46 <= end){
+    const sig = view.getUint32(pos, true);
+    if (sig !== 0x02014b50) break;
+    const flags = view.getUint16(pos + 8, true);
+    const compMethod = view.getUint16(pos + 10, true);
+    const compSize = view.getUint32(pos + 20, true);
+    const uncompSize = view.getUint32(pos + 24, true);
+    const fnameLen = view.getUint16(pos + 28, true);
+    const extraLen = view.getUint16(pos + 30, true);
+    const commentLen = view.getUint16(pos + 32, true);
+    const localHeaderOffset = view.getUint32(pos + 42, true);
+    const fnameStart = pos + 46;
+    if (fnameStart + fnameLen > len) break;
     const fnameBytes = new Uint8Array(arrayBuffer, fnameStart, fnameLen);
     const fname = new TextDecoder().decode(fnameBytes);
-    const dataStart = fnameStart + fnameLen + extraLen;
+    const localHeader = parseLocalFileHeader(view, arrayBuffer, localHeaderOffset);
     files.push({
       name: fname,
       compMethod,
       compSize,
       uncompSize,
-      dataStart,
-      dataEnd: dataStart + compSize,
-      crc32,
-      flags
+      dataStart: localHeader.dataStart,
+      dataEnd: localHeader.dataStart + compSize,
+      crc32: view.getUint32(pos + 16, true),
+      flags,
+      localHeaderOffset
     });
-    pos = dataStart + compSize;
+    pos = fnameStart + fnameLen + extraLen + commentLen;
   }
   return { files, rawArrayBuffer: arrayBuffer };
+}
+
+function parseLocalFileHeader(view, arrayBuffer, offset){
+  if (offset + 30 > arrayBuffer.byteLength){
+    throw new Error('Local file header outside buffer bounds.');
+  }
+  if (view.getUint32(offset, true) !== 0x04034b50){
+    throw new Error('Invalid local file header signature at offset ' + offset);
+  }
+  const fnameLen = view.getUint16(offset + 26, true);
+  const extraLen = view.getUint16(offset + 28, true);
+  return { dataStart: offset + 30 + fnameLen + extraLen };
+}
+
+function findEndOfCentralDirectory(view){
+  const len = view.byteLength;
+  const maxComment = 0xffff;
+  const start = Math.max(0, len - 22 - maxComment);
+  for (let i = len - 22; i >= start; i--){
+    if (view.getUint32(i, true) === 0x06054b50){
+      return i;
+    }
+  }
+  return -1;
 }
 
 // Get raw file bytes (inflated if needed)
@@ -284,6 +289,7 @@ function analyzeDocumentXml(xmlText, zip){
   }
   // get top 12
   const top = Object.entries(freq).sort((a,b)=>b[1]-a[1]).slice(0,12).map(([w,c])=>({w,c}));
+  const { highlightSegments, colorSegments } = findFormattedSegments(doc);
 
   return {
     paragraphs,
@@ -292,7 +298,9 @@ function analyzeDocumentXml(xmlText, zip){
     imageCount,
     mediaFiles,
     top,
-    rawXmlSnippet: xmlText.slice(0,20000)
+    rawXmlSnippet: xmlText.slice(0,20000),
+    highlightSegments,
+    colorSegments
   };
 }
 
@@ -309,6 +317,9 @@ function showStats(stats){
     addRow('Top words', '—');
   }
   preview.textContent = stats.rawXmlSnippet;
+
+  renderSegments(highlightedSegmentsDiv, 'Highlighted text segments', stats.highlightSegments, 'Highlight color');
+  renderSegments(coloredSegmentsDiv, 'Custom text color segments', stats.colorSegments, 'Text color');
 
   topwordsDiv.innerHTML = '<h4 style="margin-bottom:6px">Top words</h4>';
   const ul = document.createElement('ol');
@@ -333,6 +344,128 @@ function addRow(k,v){
 }
 
 function escapeHtml(s){ return s.replace(/[&<>"']/g, c=>({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' })[c]) }
+
+function renderSegments(container, title, segments, label){
+  container.innerHTML = '';
+  const heading = document.createElement('h4');
+  heading.style.marginBottom = '6px';
+  heading.textContent = title;
+  container.appendChild(heading);
+  if (!segments || !segments.length){
+    const note = document.createElement('p');
+    note.className = 'muted small';
+    note.textContent = `No ${label.toLowerCase()} segments detected.`;
+    container.appendChild(note);
+    return;
+  }
+  const list = document.createElement('ol');
+  list.style.paddingLeft = '18px';
+  const maxDisplay = 10;
+  segments.slice(0, maxDisplay).forEach(seg => {
+    const li = document.createElement('li');
+    li.style.marginBottom = '4px';
+    const strong = document.createElement('strong');
+    strong.textContent = `${label}: ${seg.color}`;
+    li.appendChild(strong);
+    li.appendChild(document.createTextNode(' — ' + summarizeSegmentText(seg.text)));
+    list.appendChild(li);
+  });
+  container.appendChild(list);
+  if (segments.length > maxDisplay){
+    const note = document.createElement('p');
+    note.className = 'muted small';
+    note.textContent = `... and ${segments.length - maxDisplay} more ${label.toLowerCase()} segments in the document.`;
+    container.appendChild(note);
+  }
+}
+
+function gatherRuns(doc){
+  const runs = Array.from(doc.getElementsByTagName('w:r'));
+  if (runs.length) return runs;
+  return Array.from(doc.getElementsByTagName('*')).filter(node => node.localName === 'r');
+}
+
+function getFirstChildByLocalName(node, localName){
+  if (!node) return null;
+  for (const child of node.childNodes){
+    if (child.nodeType === 1 && child.localName === localName){
+      return child;
+    }
+  }
+  return null;
+}
+
+function getValAttribute(parent, childLocalName){
+  if (!parent) return null;
+  const child = getFirstChildByLocalName(parent, childLocalName);
+  if (!child) return null;
+  return child.getAttribute('w:val') || child.getAttribute('val');
+}
+
+function getRunText(run){
+  const textNodes = Array.from(run.getElementsByTagName('w:t'));
+  if (textNodes.length){
+    return textNodes.map(node => node.textContent || '').join('');
+  }
+  return Array.from(run.childNodes).filter(node => node.nodeType === Node.TEXT_NODE).map(node => node.textContent || '').join('');
+}
+
+function summarizeSegmentText(text){
+  const collapsed = text.replace(/\s+/g, ' ').trim();
+  if (!collapsed){
+    return '(whitespace)';
+  }
+  if (collapsed.length <= 160){
+    return collapsed;
+  }
+  return collapsed.slice(0, 160) + '…';
+}
+
+function findFormattedSegments(doc){
+  const runs = gatherRuns(doc);
+  const highlightSegments = [];
+  const colorSegments = [];
+  let currentHighlight = null;
+  let currentColor = null;
+
+  for (const run of runs){
+    const text = getRunText(run);
+    if (!text) continue;
+    const rPr = getFirstChildByLocalName(run, 'rPr');
+    const highlightVal = getValAttribute(rPr, 'highlight');
+    const colorVal = getValAttribute(rPr, 'color');
+    const highlightKey = highlightVal ? highlightVal.toLowerCase() : '';
+    const colorKey = colorVal ? colorVal.toLowerCase() : '';
+    const hasHighlight = highlightKey && highlightKey !== 'none' && highlightKey !== 'clear' && highlightKey !== 'default';
+    if (hasHighlight){
+      if (currentHighlight && currentHighlight.key === highlightKey){
+        currentHighlight.text += text;
+      } else {
+        currentHighlight = { key: highlightKey, label: highlightVal, text };
+        highlightSegments.push(currentHighlight);
+      }
+    } else {
+      currentHighlight = null;
+    }
+
+    const hasColor = colorKey && colorKey !== 'auto';
+    if (hasColor){
+      if (currentColor && currentColor.key === colorKey){
+        currentColor.text += text;
+      } else {
+        currentColor = { key: colorKey, label: colorVal, text };
+        colorSegments.push(currentColor);
+      }
+    } else {
+      currentColor = null;
+    }
+  }
+
+  return {
+    highlightSegments: highlightSegments.map(seg => ({ color: seg.label || seg.key, text: seg.text })),
+    colorSegments: colorSegments.map(seg => ({ color: seg.label || seg.key, text: seg.text }))
+  };
+}
 
 function setProgress(p){
   return new Promise(res=>{
