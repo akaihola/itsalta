@@ -434,14 +434,18 @@ function findFormattedSegments(doc){
     const rPr = getFirstChildByLocalName(run, 'rPr');
     const highlightVal = getValAttribute(rPr, 'highlight');
     const colorVal = getValAttribute(rPr, 'color');
-    const highlightKey = highlightVal ? highlightVal.toLowerCase() : '';
+    const shd = getFirstChildByLocalName(rPr, 'shd');
+    const shadingFill = shd ? (shd.getAttribute('w:fill') || shd.getAttribute('fill') || '').trim() : '';
+    const highlightSource = shadingFill || highlightVal || '';
+    const highlightKey = highlightSource ? highlightSource.toLowerCase() : '';
+    const highlightLabel = shadingFill || highlightVal || highlightKey;
     const colorKey = colorVal ? colorVal.toLowerCase() : '';
-    const hasHighlight = highlightKey && highlightKey !== 'none' && highlightKey !== 'clear' && highlightKey !== 'default';
+    const hasHighlight = highlightKey && highlightKey !== 'none' && highlightKey !== 'clear' && highlightKey !== 'default' && highlightKey !== 'auto';
     if (hasHighlight){
       if (currentHighlight && currentHighlight.key === highlightKey){
         currentHighlight.text += text;
       } else {
-        currentHighlight = { key: highlightKey, label: highlightVal, text };
+        currentHighlight = { key: highlightKey, label: highlightLabel, text };
         highlightSegments.push(currentHighlight);
       }
     } else {
