@@ -33,6 +33,7 @@
     min-width: 100%;
     font-size: 11px;
     table-layout: auto;
+    border-collapse: collapse;
   }
 
   /* Lock first column header */
@@ -45,14 +46,83 @@
   }
 
   th {
+    border: 1px solid #ddd;
+    background-color: #f5f5f5;
+    text-align: left;
+    font-weight: bold;
+    min-height: 60px;
+    position: relative;
     white-space: nowrap;
     font-size: 11px;
     padding: 4px 6px !important;
   }
 
+  th:not(:first-child) {
+    white-space: pre;
+    word-break: keep-all;
+    overflow-wrap: normal;
+    min-width: max-content;
+  }
+
   td {
+    border: 1px solid #f0f0f0;
     padding: 4px 6px !important;
     vertical-align: top;
+  }
+
+  #color-segments h4 {
+    margin-bottom: 6px;
+  }
+
+  .paragraph-cell {
+    padding: 0 !important;
+    width: 300px;
+    position: sticky;
+    left: 0;
+    background: white;
+    z-index: 1;
+    border-right: 2px solid #ddd;
+  }
+
+  .combo-bar {
+    position: absolute;
+    bottom: 0;
+    right: 0;
+    width: 16px;
+    border-left: 1px solid #ddd;
+    border-top: 1px solid #ddd;
+    z-index: 0;
+  }
+
+  .combo-text {
+    position: relative;
+    z-index: 1;
+    white-space: pre;
+    word-break: keep-all;
+    overflow-wrap: normal;
+    font-weight: bold;
+    font-size: 11px;
+  }
+
+  .colored-text {
+    padding: 2px 4px;
+    border-radius: 2px;
+  }
+
+  .truncate-text {
+    height: 100%;
+    width: 100%;
+    box-sizing: border-box;
+    padding: 4px 6px;
+    overflow: hidden;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    word-wrap: break-word;
+    white-space: normal;
+  }
+
+  .group-end td {
+    border-bottom: 2px solid #ddd;
   }
 </style>
 </head>
@@ -210,7 +280,6 @@ function wordColorToCSS(wordColor) {
 function renderSegments(container, title, segments){
   container.innerHTML = '';
   const heading = document.createElement('h4');
-  heading.style.marginBottom = '6px';
   heading.textContent = title;
   container.appendChild(heading);
   if (!segments || !segments.length){
@@ -274,10 +343,6 @@ function renderSegments(container, title, segments){
 
   // Create table
   const table = document.createElement('table');
-  table.style.width = 'auto';
-  table.style.minWidth = '100%';
-  table.style.borderCollapse = 'collapse';
-  table.style.tableLayout = 'auto';
 
   // Create header row
   const thead = document.createElement('thead');
@@ -286,54 +351,21 @@ function renderSegments(container, title, segments){
   // Paragraph column header
   const th1 = document.createElement('th');
   th1.textContent = 'Paragraph';
-  th1.style.border = '1px solid #ddd';
-  th1.style.padding = '4px 6px';
-  th1.style.backgroundColor = '#f5f5f5';
-  th1.style.textAlign = 'left';
-  th1.style.fontWeight = 'bold';
-  th1.style.fontSize = '11px';
-  th1.style.whiteSpace = 'nowrap';
-  th1.style.minHeight = '60px';
-  th1.style.position = 'relative';
   headerRow.appendChild(th1);
 
   // Color combination column headers
   colorCombos.forEach(combo => {
     const th = document.createElement('th');
-    th.style.border = '1px solid #ddd';
-    th.style.padding = '4px 6px';
-    th.style.backgroundColor = '#f5f5f5';
-    th.style.textAlign = 'left';
-    th.style.fontWeight = 'bold';
-    th.style.fontSize = '11px';
-    th.style.whiteSpace = 'pre';
-    th.style.wordBreak = 'keep-all';
-    th.style.overflowWrap = 'normal';
-    th.style.minHeight = '60px';
-    th.style.position = 'relative';
-    th.style.minWidth = 'max-content';
     th.title = `Percentages: entries ${Math.round((combo.stats.entries / globalEntries) * 100)}%, words ${Math.round((combo.stats.words / globalWords) * 100)}%, chars ${Math.round((combo.stats.chars / globalChars) * 100)}%`;
     const wordPercentage = (combo.stats.words / globalWords) * 100;
     const barColor = combo.background || '#ffffff';
     const barDiv = document.createElement('div');
-    barDiv.style.position = 'absolute';
-    barDiv.style.bottom = '0';
-    barDiv.style.right = '0px';
-    barDiv.style.width = '16px';
+    barDiv.className = 'combo-bar';
     barDiv.style.height = `${wordPercentage}%`;
     barDiv.style.backgroundColor = barColor;
-    barDiv.style.borderLeft = '1px solid #ddd';
-    barDiv.style.borderTop = '1px solid #ddd';
-    barDiv.style.zIndex = '0';
     th.appendChild(barDiv);
     const textWrapper = document.createElement('div');
-    textWrapper.style.position = 'relative';
-    textWrapper.style.zIndex = '1';
-    textWrapper.style.whiteSpace = 'pre';
-    textWrapper.style.wordBreak = 'keep-all';
-    textWrapper.style.overflowWrap = 'normal';
-    textWrapper.style.fontWeight = 'bold';
-    textWrapper.style.fontSize = '11px';
+    textWrapper.className = 'combo-text';
     textWrapper.textContent = `${combo.stats.entries} entries (${Math.round((combo.stats.entries / globalEntries) * 100)}%)\n${combo.stats.words} words (${Math.round((combo.stats.words / globalWords) * 100)}%)\n${combo.stats.chars} chars (${Math.round((combo.stats.chars / globalChars) * 100)}%)`;
     th.appendChild(textWrapper);
     headerRow.appendChild(th);
@@ -355,18 +387,10 @@ paragraphMap.forEach((segs, paragraph) => {
     // Paragraph cell - only on first row of this paragraph
     if (segIndex === 0) {
       td1 = document.createElement('td');
-      td1.style.border = '1px solid #f0f0f0';
-      td1.style.padding = '0';
-      td1.style.verticalAlign = 'top';
-      td1.style.width = '300px';
+      td1.className = 'paragraph-cell';
       if (segmentCount > 1) {
         td1.rowSpan = segmentCount;
       }
-      td1.style.position = 'sticky';
-      td1.style.left = '0';
-      td1.style.background = 'white';
-      td1.style.zIndex = '1';
-      td1.style.borderRight = '2px solid #ddd';
       paragraphCells.push({td: td1, text: paragraph || '(empty paragraph)'});
       row.appendChild(td1);
     }
@@ -374,9 +398,6 @@ paragraphMap.forEach((segs, paragraph) => {
     // Color combination cells - only show the segment in its matching column
     colorCombos.forEach(combo => {
       const td = document.createElement('td');
-      td.style.border = '1px solid #f0f0f0';
-      td.style.padding = '4px 6px';
-      td.style.verticalAlign = 'top';
 
       // Find if this segment matches this color combo
       if (seg.key === combo.key) {
@@ -392,9 +413,8 @@ paragraphMap.forEach((segs, paragraph) => {
         // Apply background color
         const bgColor = wordColorToCSS(seg.background);
         if (bgColor) {
+          span.className = 'colored-text';
           span.style.backgroundColor = bgColor;
-          span.style.padding = '2px 4px';
-          span.style.borderRadius = '2px';
         }
 
         td.appendChild(span);
@@ -404,9 +424,7 @@ paragraphMap.forEach((segs, paragraph) => {
     });
 
     if (segIndex === segmentCount - 1) {
-      row.querySelectorAll('td').forEach(td => {
-        td.style.borderBottom = '2px solid #ddd';
-      });
+      row.className = 'group-end';
       if (td1) {
         td1.style.borderBottom = '2px solid #ddd';
       }
@@ -437,14 +455,8 @@ container.appendChild(tableContainer);
         td.style.overflow = 'hidden';
 
         const innerDiv = document.createElement('div');
+        innerDiv.className = 'truncate-text';
         innerDiv.textContent = text;
-        innerDiv.style.height = '100%';
-        innerDiv.style.width = '100%';
-        innerDiv.style.boxSizing = 'border-box';
-        innerDiv.style.padding = '4px 6px';
-        innerDiv.style.overflow = 'hidden';
-        innerDiv.style.display = '-webkit-box';
-        innerDiv.style.webkitBoxOrient = 'vertical';
 
         // Calculate max lines for line-clamp
         const fontSize = 11;
@@ -457,8 +469,6 @@ container.appendChild(tableContainer);
         innerDiv.style.webkitLineClamp = maxLines;
         innerDiv.style.lineHeight = lineHeightEm + 'em';
         innerDiv.style.fontSize = fontSize + 'px';
-        innerDiv.style.wordWrap = 'break-word';
-        innerDiv.style.whiteSpace = 'normal';
 
         td.appendChild(innerDiv);
       }
