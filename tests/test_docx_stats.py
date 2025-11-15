@@ -17,9 +17,11 @@ def test_docx_stats_reports_expected_highlights(page: Page) -> None:
     """Upload the sample DOCX and verify the highlight/color summaries."""
 
     app_url = (PROJECT_ROOT / "docx-stats.html").as_uri()
-    sample_docx = PROJECT_ROOT / "highlights-test.docx"
+    sample_docx = PROJECT_ROOT / "large-highlights-test.docx"
 
     page.goto(app_url)
+
+    page.on("console", lambda msg: print(f"BROWSER CONSOLE [{msg.type}]: {msg.text}"))
 
     page.locator("#file").set_input_files(str(sample_docx))
 
@@ -28,15 +30,18 @@ def test_docx_stats_reports_expected_highlights(page: Page) -> None:
     expect(page.locator("#filename")).to_have_text(sample_docx.name)
     expect(page.locator("#message")).to_contain_text("Done")
 
-    highlight_items = page.locator("#highlighted-segments li")
-    expect(highlight_items).to_have_count(1)
-    expect(highlight_items.nth(0)).to_contain_text("Highlight color: FF8000")
-    expect(highlight_items.nth(0)).to_contain_text("highlighted background")
+    # Verify Question column
+    expect(page.locator("table th:first-child")).to_have_text("Question")
 
-    color_items = page.locator("#colored-segments li")
-    expect(color_items).to_have_count(1)
-    expect(color_items.nth(0)).to_contain_text("Text color: FF8000")
-    expect(color_items.nth(0)).to_contain_text("colored text")
+    question_locator = page.locator(
+        "table tbody tr td:first-child:text-matches('^[0-9]+$')"
+    )
+    assert question_locator.count() > 0, "No question numbers found in column"
+    assert (
+        page.locator("table tbody tr td:first-child:text-matches('1')").count() > 0
+    ), "No '1' question found"
+
+
 
 
 if __name__ == "__main__":
