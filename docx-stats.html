@@ -255,9 +255,9 @@ function renderSegments(container, title, segments){
 
   // Create table
   const table = document.createElement('table');
-  table.style.borderCollapse = 'collapse';
   table.style.width = 'auto';
   table.style.minWidth = '100%';
+  table.style.borderCollapse = 'collapse';
 
   // Create header row
   const thead = document.createElement('thead');
@@ -298,34 +298,37 @@ function renderSegments(container, title, segments){
   // Create body rows
   const tbody = document.createElement('tbody');
   paragraphMap.forEach((segs, paragraph) => {
-    const row = document.createElement('tr');
+    const segmentCount = segs.length;
 
-    // Paragraph cell
-    const td1 = document.createElement('td');
-    td1.textContent = paragraph || '(empty paragraph)';
-    td1.style.border = '1px solid #ddd';
-    td1.style.padding = '4px 6px';
-    td1.style.verticalAlign = 'top';
-    td1.style.maxWidth = '300px';
-    td1.style.overflow = 'hidden';
-    td1.style.textOverflow = 'ellipsis';
-    td1.style.whiteSpace = 'nowrap';
-    row.appendChild(td1);
+    segs.forEach((seg, segIndex) => {
+      const row = document.createElement('tr');
 
-    // Color combination cells
-    colorCombos.forEach(combo => {
-      const td = document.createElement('td');
-      td.style.border = '1px solid #ddd';
-      td.style.padding = '4px 6px';
-      td.style.verticalAlign = 'top';
+      // Paragraph cell - only on first row of this paragraph
+      if (segIndex === 0) {
+        const td1 = document.createElement('td');
+        td1.textContent = paragraph || '(empty paragraph)';
+        td1.style.border = '1px solid #ddd';
+        td1.style.padding = '4px 6px';
+        td1.style.verticalAlign = 'top';
+        td1.style.maxWidth = '300px';
+        td1.style.overflow = 'hidden';
+        td1.style.textOverflow = 'ellipsis';
+        td1.style.whiteSpace = 'nowrap';
+        if (segmentCount > 1) {
+          td1.rowSpan = segmentCount;
+        }
+        row.appendChild(td1);
+      }
 
-      // Find segments matching this color combo
-      const matchingSegs = segs.filter(s => s.key === combo.key);
-      if (matchingSegs.length > 0) {
-        matchingSegs.forEach((seg, idx) => {
-          if (idx > 0) {
-            td.appendChild(document.createTextNode(' '));
-          }
+      // Color combination cells - only show the segment in its matching column
+      colorCombos.forEach(combo => {
+        const td = document.createElement('td');
+        td.style.border = '1px solid #ddd';
+        td.style.padding = '4px 6px';
+        td.style.verticalAlign = 'top';
+
+        // Find if this segment matches this color combo
+        if (seg.key === combo.key) {
           const span = document.createElement('span');
           span.textContent = seg.text;
 
@@ -344,13 +347,13 @@ function renderSegments(container, title, segments){
           }
 
           td.appendChild(span);
-        });
-      }
+        }
 
-      row.appendChild(td);
+        row.appendChild(td);
+      });
+
+      tbody.appendChild(row);
     });
-
-    tbody.appendChild(row);
   });
 
   table.appendChild(tbody);
