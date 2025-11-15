@@ -390,7 +390,7 @@ table.appendChild(tbody);
         const lineHeightPx = fontSize * lineHeightEm;
         const paddingVertical = 8;
         const availableHeight = totalHeight - paddingVertical;
-        let maxLines = Math.floor(availableHeight / lineHeightPx);
+        let maxLines = Math.floor(availableHeight / lineHeightPx) + 1;
         if (maxLines < 1) maxLines = 1;
         innerDiv.style.webkitLineClamp = maxLines;
         innerDiv.style.lineHeight = lineHeightEm + 'em';
