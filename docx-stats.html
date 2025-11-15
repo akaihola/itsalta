@@ -366,8 +366,9 @@ function collectColorCombosWithStats(segments) {
   return { colorCombos, comboMap, globalEntries, globalWords, globalChars };
 }
 
-// Helper: Create table header row with color combo columns
-function createTableHeader(colorCombos, globalEntries, globalWords, globalChars) {
+// Helper: Build table with header and body
+function buildTableWithData(segments, colorCombos, globalEntries, globalWords, globalChars) {
+  // Create header
   const thead = document.createElement('thead');
   const headerRow = document.createElement('tr');
 
@@ -402,67 +403,8 @@ function createTableHeader(colorCombos, globalEntries, globalWords, globalChars)
   });
 
   thead.appendChild(headerRow);
-  return { thead, headerRow };
-}
 
-// Helper: Create a single table row for a segment
-function createSegmentRow(seg, segIndex, segmentCount, colorCombos, isFirstInParagraph, paragraph) {
-  const row = document.createElement('tr');
-  row.dataset.questionNum = String(seg.questionNum || '');
-  row._seg = seg;
-
-  const cells = { tdQuestion: null, tdParagraph: null };
-
-  if (isFirstInParagraph) {
-    cells.tdQuestion = document.createElement('td');
-    if (seg.questionNum) {
-      cells.tdQuestion.textContent = seg.questionNum;
-      cells.tdQuestion.title = seg.questionText || '';
-    }
-    if (segmentCount > 1) {
-      cells.tdQuestion.rowSpan = segmentCount;
-    }
-    row.appendChild(cells.tdQuestion);
-
-    cells.tdParagraph = document.createElement('td');
-    cells.tdParagraph.className = 'paragraph-cell';
-    if (segmentCount > 1) {
-      cells.tdParagraph.rowSpan = segmentCount;
-    }
-    row.appendChild(cells.tdParagraph);
-  }
-
-  colorCombos.forEach(combo => {
-    const td = document.createElement('td');
-    if (seg.key === combo.key) {
-      const span = document.createElement('span');
-      span.textContent = seg.text;
-
-      const fgColor = wordColorToCSS(seg.foreground);
-      if (fgColor) span.style.color = fgColor;
-
-      const bgColor = wordColorToCSS(seg.background);
-      if (bgColor) {
-        span.className = 'colored-text';
-        span.style.backgroundColor = bgColor;
-      }
-
-      td.appendChild(span);
-    }
-    row.appendChild(td);
-  });
-
-  if (segIndex === segmentCount - 1) {
-    row.className = 'group-end';
-    if (cells.tdQuestion) cells.tdQuestion.style.borderBottom = '2px solid #ddd';
-    if (cells.tdParagraph) cells.tdParagraph.style.borderBottom = '2px solid #ddd';
-  }
-
-  return { row, cells };
-}
-
-// Helper: Create table body with all rows
-function createTableBody(segments, colorCombos) {
+  // Create body
   const paragraphMap = new Map();
   segments.forEach(seg => {
     if (!paragraphMap.has(seg.paragraph)) {
@@ -479,23 +421,71 @@ function createTableBody(segments, colorCombos) {
 
     const segmentCount = segs.length;
     segs.forEach((seg, segIndex) => {
-      const { row, cells } = createSegmentRow(
-        seg, segIndex, segmentCount, colorCombos,
-        segIndex === 0, paragraph
-      );
+      const row = document.createElement('tr');
+      row.dataset.questionNum = String(seg.questionNum || '');
+      row._seg = seg;
 
-      if (cells.tdParagraph) {
+      let tdQuestion = null;
+      let tdParagraph = null;
+
+      // First row in paragraph gets question and paragraph cells
+      if (segIndex === 0) {
+        tdQuestion = document.createElement('td');
+        if (seg.questionNum) {
+          tdQuestion.textContent = seg.questionNum;
+          tdQuestion.title = seg.questionText || '';
+        }
+        if (segmentCount > 1) {
+          tdQuestion.rowSpan = segmentCount;
+        }
+        row.appendChild(tdQuestion);
+
+        tdParagraph = document.createElement('td');
+        tdParagraph.className = 'paragraph-cell';
+        if (segmentCount > 1) {
+          tdParagraph.rowSpan = segmentCount;
+        }
+        row.appendChild(tdParagraph);
+
         paragraphCells.push({
-          td: cells.tdParagraph,
+          td: tdParagraph,
           text: paragraph || '(empty paragraph)'
         });
+      }
+
+      // Add color combo cells
+      colorCombos.forEach(combo => {
+        const td = document.createElement('td');
+        if (seg.key === combo.key) {
+          const span = document.createElement('span');
+          span.textContent = seg.text;
+
+          const fgColor = wordColorToCSS(seg.foreground);
+          if (fgColor) span.style.color = fgColor;
+
+          const bgColor = wordColorToCSS(seg.background);
+          if (bgColor) {
+            span.className = 'colored-text';
+            span.style.backgroundColor = bgColor;
+          }
+
+          td.appendChild(span);
+        }
+        row.appendChild(td);
+      });
+
+      // Mark last row in paragraph group
+      if (segIndex === segmentCount - 1) {
+        row.className = 'group-end';
+        if (tdQuestion) tdQuestion.style.borderBottom = '2px solid #ddd';
+        if (tdParagraph) tdParagraph.style.borderBottom = '2px solid #ddd';
       }
 
       tbody.appendChild(row);
     });
   });
 
-  return { tbody, paragraphCells };
+  return { thead, headerRow, tbody, paragraphCells };
 }
 
 // Helper: Create filter update function
@@ -610,8 +600,8 @@ function renderSegments(container, title, segments) {
   const { colorCombos, comboMap, globalEntries, globalWords, globalChars } =
     collectColorCombosWithStats(segments);
 
-  const { thead, headerRow } = createTableHeader(colorCombos, globalEntries, globalWords, globalChars);
-  const { tbody, paragraphCells } = createTableBody(segments, colorCombos);
+  const { thead, headerRow, tbody, paragraphCells } =
+    buildTableWithData(segments, colorCombos, globalEntries, globalWords, globalChars);
 
   const table = document.createElement('table');
   table.appendChild(thead);
