@@ -488,55 +488,53 @@ function buildTableWithData(segments, colorCombos, globalEntries, globalWords, g
   return { thead, headerRow, tbody, paragraphCells };
 }
 
-// Helper: Create filter update function
-function createFilterUpdateFunction(headerRow, colorCombos, comboMap) {
-  return function() {
-    const checkedQs = new Set();
-    this._checkboxes.forEach(cb => {
-      if (cb.checked) checkedQs.add(cb.dataset.questionNum);
-    });
+// Helper: Update filter display based on checkbox state
+function updateFilterDisplay(checkboxes, allRows, headerRow, colorCombos, comboMap) {
+  const checkedQs = new Set();
+  checkboxes.forEach(cb => {
+    if (cb.checked) checkedQs.add(cb.dataset.questionNum);
+  });
 
-    const visibleStats = {};
-    colorCombos.forEach(combo => {
-      visibleStats[combo.key] = { entries: 0, words: 0, chars: 0 };
-    });
+  const visibleStats = {};
+  colorCombos.forEach(combo => {
+    visibleStats[combo.key] = { entries: 0, words: 0, chars: 0 };
+  });
 
-    let visibleEntries = 0;
-    let visibleWords = 0;
-    let visibleChars = 0;
+  let visibleEntries = 0;
+  let visibleWords = 0;
+  let visibleChars = 0;
 
-    this._allRows.forEach(row => {
-      const isVisible = checkedQs.size === 0 || checkedQs.has(row.dataset.questionNum);
-      row.style.display = isVisible ? '' : 'none';
+  allRows.forEach(row => {
+    const isVisible = checkedQs.size === 0 || checkedQs.has(row.dataset.questionNum);
+    row.style.display = isVisible ? '' : 'none';
 
-      if (isVisible && row._seg) {
-        const combo = comboMap.get(row._seg.key);
-        if (combo) {
-          const { words, chars } = calculateTextStats(row._seg.text);
-          const stats = visibleStats[combo.key];
-          stats.entries += 1;
-          stats.words += words;
-          stats.chars += chars;
-          visibleEntries += 1;
-          visibleWords += words;
-          visibleChars += chars;
-        }
+    if (isVisible && row._seg) {
+      const combo = comboMap.get(row._seg.key);
+      if (combo) {
+        const { words, chars } = calculateTextStats(row._seg.text);
+        const stats = visibleStats[combo.key];
+        stats.entries += 1;
+        stats.words += words;
+        stats.chars += chars;
+        visibleEntries += 1;
+        visibleWords += words;
+        visibleChars += chars;
       }
-    });
+    }
+  });
 
-    colorCombos.forEach((combo, i) => {
-      const th = headerRow.children[2 + i];
-      const stats = visibleStats[combo.key];
-      const entryPct = visibleEntries > 0 ? Math.round((stats.entries / visibleEntries) * 100) : 0;
-      const wordPct = visibleWords > 0 ? Math.round((stats.words / visibleWords) * 100) : 0;
-      const charPct = visibleChars > 0 ? Math.round((stats.chars / visibleChars) * 100) : 0;
+  colorCombos.forEach((combo, i) => {
+    const th = headerRow.children[2 + i];
+    const stats = visibleStats[combo.key];
+    const entryPct = visibleEntries > 0 ? Math.round((stats.entries / visibleEntries) * 100) : 0;
+    const wordPct = visibleWords > 0 ? Math.round((stats.words / visibleWords) * 100) : 0;
+    const charPct = visibleChars > 0 ? Math.round((stats.chars / visibleChars) * 100) : 0;
 
-      th.title = `Percentages: entries ${entryPct}%, words ${wordPct}%, chars ${charPct}%`;
-      th.querySelector('.combo-bar').style.height = `${wordPct}%`;
-      th.querySelector('.combo-text').textContent =
-        `${stats.entries} entries (${entryPct}%)\n${stats.words} words (${wordPct}%)\n${stats.chars} chars (${charPct}%)`;
-    });
-  };
+    th.title = `Percentages: entries ${entryPct}%, words ${wordPct}%, chars ${charPct}%`;
+    th.querySelector('.combo-bar').style.height = `${wordPct}%`;
+    th.querySelector('.combo-text').textContent =
+      `${stats.entries} entries (${entryPct}%)\n${stats.words} words (${wordPct}%)\n${stats.chars} chars (${charPct}%)`;
+  });
 }
 
 // Helper: Process paragraph cells in batches for performance
@@ -595,7 +593,6 @@ function renderSegments(container, title, segments) {
 
   const filterDiv = document.getElementById('question-filter');
   const checkboxes = buildQuestionFilter(segments, filterDiv);
-  if (checkboxes) filterDiv._checkboxes = checkboxes;
 
   const { colorCombos, comboMap, globalEntries, globalWords, globalChars } =
     collectColorCombosWithStats(segments);
@@ -614,16 +611,11 @@ function renderSegments(container, title, segments) {
 
   if (filterDiv && checkboxes) {
     const allRows = Array.from(tbody.rows);
-    filterDiv._allRows = allRows;
-    filterDiv._headerRow = headerRow;
-    filterDiv._colorCombos = colorCombos;
-    filterDiv._comboMap = comboMap;
 
-    const updateFilter = createFilterUpdateFunction(headerRow, colorCombos, comboMap);
-    filterDiv.addEventListener('change', function() {
-      updateFilter.call(this);
+    filterDiv.addEventListener('change', () => {
+      updateFilterDisplay(checkboxes, allRows, headerRow, colorCombos, comboMap);
     });
-    updateFilter.call(filterDiv);
+    updateFilterDisplay(checkboxes, allRows, headerRow, colorCombos, comboMap);
   }
 
   processParagraphCellsBatched(paragraphCells);
