@@ -361,8 +361,14 @@ table.appendChild(tbody);
   tableContainer.appendChild(table);
   container.appendChild(tableContainer);
 
-  requestAnimationFrame(() => {
-    paragraphCells.forEach(({td, text}) => {
+  // Batch size: Adjust based on testing (10-20 is usually smooth for most devices)
+  const BATCH_SIZE = 10;
+
+  function processParagraphCellsBatch(cells, startIndex = 0) {
+    const endIndex = Math.min(startIndex + BATCH_SIZE, cells.length);
+
+    for (let i = startIndex; i < endIndex; i++) {
+      const { td, text } = cells[i];
       const totalHeight = td.offsetHeight;
       if (totalHeight > 0) {
         td.style.height = totalHeight + 'px';
@@ -394,7 +400,17 @@ table.appendChild(tbody);
 
         td.appendChild(innerDiv);
       }
-    });
+    }
+
+    // If more batches remain, schedule the next one
+    if (endIndex < cells.length) {
+      requestAnimationFrame(() => processParagraphCellsBatch(cells, endIndex));
+    }
+  }
+
+  // Kick off the batched processing (deferred to next frame for layout)
+  requestAnimationFrame(() => {
+    processParagraphCellsBatch(paragraphCells);
   });
 }
 
