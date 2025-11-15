@@ -170,48 +170,125 @@ function renderSegments(container, title, segments){
     container.appendChild(note);
     return;
   }
-  const list = document.createElement('ol');
-  list.style.paddingLeft = '18px';
-  const maxDisplay = 10;
-  segments.slice(0, maxDisplay).forEach(seg => {
-    const li = document.createElement('li');
-    li.style.marginBottom = '4px';
-    const strong = document.createElement('strong');
-    const parts = [];
-    if (seg.foreground) parts.push(`Text: ${seg.foreground}`);
-    if (seg.background) parts.push(`Background: ${seg.background}`);
-    strong.textContent = parts.join(', ');
-    li.appendChild(strong);
-    li.appendChild(document.createTextNode(' — '));
 
-    // Create a styled span for the text snippet
-    const textSpan = document.createElement('span');
-    textSpan.textContent = summarizeSegmentText(seg.text);
-
-    // Apply foreground color
-    const fgColor = wordColorToCSS(seg.foreground);
-    if (fgColor) {
-      textSpan.style.color = fgColor;
+  // Collect unique color combinations
+  const colorCombos = [];
+  const comboMap = new Map();
+  segments.forEach(seg => {
+    if (!comboMap.has(seg.key)) {
+      comboMap.set(seg.key, {
+        key: seg.key,
+        foreground: seg.foreground,
+        background: seg.background
+      });
+      colorCombos.push(comboMap.get(seg.key));
     }
-
-    // Apply background color
-    const bgColor = wordColorToCSS(seg.background);
-    if (bgColor) {
-      textSpan.style.backgroundColor = bgColor;
-      textSpan.style.padding = '2px 4px';
-      textSpan.style.borderRadius = '2px';
-    }
-
-    li.appendChild(textSpan);
-    list.appendChild(li);
   });
-  container.appendChild(list);
-  if (segments.length > maxDisplay){
-    const note = document.createElement('p');
-    note.className = 'muted small';
-    note.textContent = `... and ${segments.length - maxDisplay} more colored text segments in the document.`;
-    container.appendChild(note);
-  }
+
+  // Group segments by paragraph
+  const paragraphMap = new Map();
+  segments.forEach(seg => {
+    if (!paragraphMap.has(seg.paragraph)) {
+      paragraphMap.set(seg.paragraph, []);
+    }
+    paragraphMap.get(seg.paragraph).push(seg);
+  });
+
+  // Create table
+  const table = document.createElement('table');
+  table.style.width = '100%';
+  table.style.borderCollapse = 'collapse';
+  table.style.marginTop = '12px';
+
+  // Create header row
+  const thead = document.createElement('thead');
+  const headerRow = document.createElement('tr');
+
+  // Paragraph column header
+  const th1 = document.createElement('th');
+  th1.textContent = 'Paragraph';
+  th1.style.border = '1px solid #ddd';
+  th1.style.padding = '8px';
+  th1.style.backgroundColor = '#f5f5f5';
+  th1.style.textAlign = 'left';
+  th1.style.fontWeight = 'bold';
+  headerRow.appendChild(th1);
+
+  // Color combination column headers
+  colorCombos.forEach(combo => {
+    const th = document.createElement('th');
+    const parts = [];
+    if (combo.foreground) parts.push(`FG: ${combo.foreground}`);
+    if (combo.background) parts.push(`BG: ${combo.background}`);
+    th.textContent = parts.join(' / ');
+    th.style.border = '1px solid #ddd';
+    th.style.padding = '8px';
+    th.style.backgroundColor = '#f5f5f5';
+    th.style.textAlign = 'left';
+    th.style.fontWeight = 'bold';
+    th.style.fontSize = '0.9em';
+    headerRow.appendChild(th);
+  });
+
+  thead.appendChild(headerRow);
+  table.appendChild(thead);
+
+  // Create body rows
+  const tbody = document.createElement('tbody');
+  paragraphMap.forEach((segs, paragraph) => {
+    const row = document.createElement('tr');
+
+    // Paragraph cell
+    const td1 = document.createElement('td');
+    td1.textContent = paragraph || '(empty paragraph)';
+    td1.style.border = '1px solid #ddd';
+    td1.style.padding = '8px';
+    td1.style.verticalAlign = 'top';
+    row.appendChild(td1);
+
+    // Color combination cells
+    colorCombos.forEach(combo => {
+      const td = document.createElement('td');
+      td.style.border = '1px solid #ddd';
+      td.style.padding = '8px';
+      td.style.verticalAlign = 'top';
+
+      // Find segments matching this color combo
+      const matchingSegs = segs.filter(s => s.key === combo.key);
+      if (matchingSegs.length > 0) {
+        matchingSegs.forEach((seg, idx) => {
+          if (idx > 0) {
+            td.appendChild(document.createTextNode(' '));
+          }
+          const span = document.createElement('span');
+          span.textContent = seg.text;
+
+          // Apply foreground color
+          const fgColor = wordColorToCSS(seg.foreground);
+          if (fgColor) {
+            span.style.color = fgColor;
+          }
+
+          // Apply background color
+          const bgColor = wordColorToCSS(seg.background);
+          if (bgColor) {
+            span.style.backgroundColor = bgColor;
+            span.style.padding = '2px 4px';
+            span.style.borderRadius = '2px';
+          }
+
+          td.appendChild(span);
+        });
+      }
+
+      row.appendChild(td);
+    });
+
+    tbody.appendChild(row);
+  });
+
+  table.appendChild(tbody);
+  container.appendChild(table);
 }
 
 function gatherRuns(doc){
@@ -256,6 +333,25 @@ function summarizeSegmentText(text){
   return collapsed.slice(0, 160) + '…';
 }
 
+function getParagraphText(run){
+  // Find the parent paragraph element
+  let para = run.parentNode;
+  while (para && para.localName !== 'p'){
+    para = para.parentNode;
+  }
+  if (!para) return '';
+
+  // Get all text from all runs in this paragraph
+  const paraRuns = Array.from(para.getElementsByTagName('w:r'));
+  if (!paraRuns.length){
+    paraRuns.push(...Array.from(para.getElementsByTagName('*')).filter(node => node.localName === 'r'));
+  }
+
+  return paraRuns.map(r => getRunText(r)).join('').replace(/\s+/g, ' ').trim();
+}
+
+
+
 function findFormattedSegments(doc){
   const runs = gatherRuns(doc);
   const colorSegments = [];
@@ -283,15 +379,17 @@ function findFormattedSegments(doc){
     // Only track segments that have at least one custom color (foreground or background)
     if (hasHighlight || hasColor){
       const combinedKey = `fg:${colorKey || 'auto'}|bg:${highlightKey || 'auto'}`;
+      const paragraphText = getParagraphText(run);
 
-      if (currentSegment && currentSegment.key === combinedKey){
+      if (currentSegment && currentSegment.key === combinedKey && currentSegment.paragraph === paragraphText){
         currentSegment.text += text;
       } else {
         currentSegment = {
           key: combinedKey,
           foreground: hasColor ? colorVal : null,
           background: hasHighlight ? highlightLabel : null,
-          text
+          text,
+          paragraph: paragraphText
         };
         colorSegments.push(currentSegment);
       }
