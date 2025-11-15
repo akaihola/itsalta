@@ -295,70 +295,107 @@ function renderSegments(container, title, segments){
   thead.appendChild(headerRow);
   table.appendChild(thead);
 
-  // Create body rows
-  const tbody = document.createElement('tbody');
-  paragraphMap.forEach((segs, paragraph) => {
-    const segmentCount = segs.length;
+// Create body rows
+const paragraphCells = [];
+const tbody = document.createElement('tbody');
+paragraphMap.forEach((segs, paragraph) => {
+  const segmentCount = segs.length;
+  let td1 = null;
 
-    segs.forEach((seg, segIndex) => {
-      const row = document.createElement('tr');
+  segs.forEach((seg, segIndex) => {
+    const row = document.createElement('tr');
 
-      // Paragraph cell - only on first row of this paragraph
-      if (segIndex === 0) {
-        const td1 = document.createElement('td');
-        td1.textContent = paragraph || '(empty paragraph)';
-        td1.style.border = '1px solid #ddd';
-        td1.style.padding = '4px 6px';
-        td1.style.verticalAlign = 'top';
-        td1.style.maxWidth = '300px';
-        td1.style.overflow = 'hidden';
-        td1.style.textOverflow = 'ellipsis';
-        td1.style.whiteSpace = 'nowrap';
-        if (segmentCount > 1) {
-          td1.rowSpan = segmentCount;
+    // Paragraph cell - only on first row of this paragraph
+    if (segIndex === 0) {
+      td1 = document.createElement('td');
+      td1.style.border = '1px solid #ddd';
+      td1.style.padding = '0';
+      td1.style.verticalAlign = 'top';
+      td1.style.maxWidth = '300px';
+      if (segmentCount > 1) {
+        td1.rowSpan = segmentCount;
+      }
+      paragraphCells.push({td: td1, text: paragraph || '(empty paragraph)'});
+      row.appendChild(td1);
+    }
+
+    // Color combination cells - only show the segment in its matching column
+    colorCombos.forEach(combo => {
+      const td = document.createElement('td');
+      td.style.border = '1px solid #ddd';
+      td.style.padding = '4px 6px';
+      td.style.verticalAlign = 'top';
+
+      // Find if this segment matches this color combo
+      if (seg.key === combo.key) {
+        const span = document.createElement('span');
+        span.textContent = seg.text;
+
+        // Apply foreground color
+        const fgColor = wordColorToCSS(seg.foreground);
+        if (fgColor) {
+          span.style.color = fgColor;
         }
-        row.appendChild(td1);
+
+        // Apply background color
+        const bgColor = wordColorToCSS(seg.background);
+        if (bgColor) {
+          span.style.backgroundColor = bgColor;
+          span.style.padding = '2px 4px';
+          span.style.borderRadius = '2px';
+        }
+
+        td.appendChild(span);
       }
 
-      // Color combination cells - only show the segment in its matching column
-      colorCombos.forEach(combo => {
-        const td = document.createElement('td');
-        td.style.border = '1px solid #ddd';
-        td.style.padding = '4px 6px';
-        td.style.verticalAlign = 'top';
-
-        // Find if this segment matches this color combo
-        if (seg.key === combo.key) {
-          const span = document.createElement('span');
-          span.textContent = seg.text;
-
-          // Apply foreground color
-          const fgColor = wordColorToCSS(seg.foreground);
-          if (fgColor) {
-            span.style.color = fgColor;
-          }
-
-          // Apply background color
-          const bgColor = wordColorToCSS(seg.background);
-          if (bgColor) {
-            span.style.backgroundColor = bgColor;
-            span.style.padding = '2px 4px';
-            span.style.borderRadius = '2px';
-          }
-
-          td.appendChild(span);
-        }
-
-        row.appendChild(td);
-      });
-
-      tbody.appendChild(row);
+      row.appendChild(td);
     });
+
+    tbody.appendChild(row);
   });
 
-  table.appendChild(tbody);
+
+});
+
+table.appendChild(tbody);
   tableContainer.appendChild(table);
   container.appendChild(tableContainer);
+
+  requestAnimationFrame(() => {
+    paragraphCells.forEach(({td, text}) => {
+      const totalHeight = td.offsetHeight;
+      if (totalHeight > 0) {
+        td.style.height = totalHeight + 'px';
+        td.style.overflow = 'hidden';
+
+        const innerDiv = document.createElement('div');
+        innerDiv.textContent = text;
+        innerDiv.style.height = '100%';
+        innerDiv.style.width = '100%';
+        innerDiv.style.boxSizing = 'border-box';
+        innerDiv.style.padding = '4px 6px';
+        innerDiv.style.overflow = 'hidden';
+        innerDiv.style.display = '-webkit-box';
+        innerDiv.style.webkitBoxOrient = 'vertical';
+
+        // Calculate max lines for line-clamp
+        const fontSize = 11;
+        const lineHeightEm = 1.2;
+        const lineHeightPx = fontSize * lineHeightEm;
+        const paddingVertical = 8;
+        const availableHeight = totalHeight - paddingVertical;
+        let maxLines = Math.floor(availableHeight / lineHeightPx);
+        if (maxLines < 1) maxLines = 1;
+        innerDiv.style.webkitLineClamp = maxLines;
+        innerDiv.style.lineHeight = lineHeightEm + 'em';
+        innerDiv.style.fontSize = fontSize + 'px';
+        innerDiv.style.wordWrap = 'break-word';
+        innerDiv.style.whiteSpace = 'normal';
+
+        td.appendChild(innerDiv);
+      }
+    });
+  });
 }
 
 function gatherRuns(doc){
