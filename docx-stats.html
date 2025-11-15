@@ -669,24 +669,16 @@ function summarizeSegmentText(text){
   return collapsed.slice(0, 160) + '…';
 }
 
-function getParagraphText(run){
-  // Find the parent paragraph element
-  let para = run.parentNode;
-  while (para && para.localName !== 'p'){
-    para = para.parentNode;
+function getParagraphText(paraOrRun){
+  // Handle both paragraph elements and run elements
+  let para = paraOrRun;
+  if (paraOrRun.localName !== 'p') {
+    // If it's a run, find the parent paragraph element
+    para = paraOrRun.parentNode;
+    while (para && para.localName !== 'p'){
+      para = para.parentNode;
+    }
   }
-  if (!para) return '';
-
-  // Get all text from all runs in this paragraph
-  const paraRuns = Array.from(para.getElementsByTagName('w:r'));
-  if (!paraRuns.length){
-    paraRuns.push(...Array.from(para.getElementsByTagName('*')).filter(node => node.localName === 'r'));
-  }
-
-  return paraRuns.map(r => getRunText(r)).join('').replace(/\s+/g, ' ').trim();
-}
-
-function getParagraphTextFromPara(para){
   if (!para) return '';
 
   // Get all text from all runs in this paragraph
@@ -707,7 +699,7 @@ function parseParagraphsWithQuestions(doc) {
   let currentQuestion = null;
 
   for (const para of paragraphs) {
-    const paraText = getParagraphTextFromPara(para);
+    const paraText = getParagraphText(para);
     const pPr = getFirstChildByLocalName(para, 'pPr');
     const numPr = pPr ? getFirstChildByLocalName(pPr, 'numPr') : null;
     const isListItem = !!numPr;
