@@ -137,11 +137,13 @@
     <div id="progress" style="display:none"><i></i></div>
   </div>
 
-  <div id="result" style="margin-top:18px;display:none">
+  <div id="result" style="position: relative; margin-top:18px; display:none">
     <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
       <span class="badge" id="filename">?</span>
       <div class="muted small" id="filesize"></div>
     </div>
+
+    <div id="question-filter" style="position: fixed; top: 10px; right: 10px; background: white; padding: 8px; border: 1px solid #ddd; border-radius: 4px; max-height: 200px; overflow-y: auto; z-index: 20; display: none; font-size: 12px; line-height: 1.4; box-shadow: 0 2px 4px rgba(0,0,0,0.1);"></div>
 
     <div id="color-segments" style="margin-top:16px"></div>
   </div>
@@ -279,17 +281,57 @@ function wordColorToCSS(wordColor) {
 
 
 
+function truncate(text, maxLen) {
+  return typeof text === 'string' && text.length > maxLen ? text.slice(0, maxLen) + '...' : text;
+}
+
 function renderSegments(container, title, segments){
   container.innerHTML = '';
   const heading = document.createElement('h4');
   heading.textContent = title;
   container.appendChild(heading);
-  if (!segments || !segments.length){
+  if (!segments || !segments.length) {
     const note = document.createElement('p');
     note.className = 'muted small';
     note.textContent = 'No colored text segments detected.';
     container.appendChild(note);
     return;
+  }
+
+  // Build question filter
+  const filterDiv = document.getElementById('question-filter');
+  if (filterDiv) {
+    filterDiv.innerHTML = '';
+    const uniqueQuestions = new Map();
+    segments.forEach(seg => {
+      if (seg.questionNum !== null && seg.questionText) {
+        uniqueQuestions.set(seg.questionNum, seg.questionText);
+      }
+    });
+    if (uniqueQuestions.size > 0) {
+      filterDiv.style.display = 'block';
+      const checkboxes = [];
+      uniqueQuestions.forEach((text, num) => {
+        const div = document.createElement('div');
+        div.style.marginBottom = '4px';
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.checked = true;
+        cb.dataset.questionNum = String(num);
+        checkboxes.push(cb);
+        const label = document.createElement('label');
+        label.style.marginLeft = '4px';
+        label.style.cursor = 'pointer';
+        label.style.display = 'inline';
+        label.appendChild(document.createTextNode(`Q${num}: ${truncate(text, 50)}`));
+        div.appendChild(cb);
+        div.appendChild(label);
+        filterDiv.appendChild(div);
+      });
+      filterDiv._checkboxes = checkboxes;
+    } else {
+      filterDiv.style.display = 'none';
+    }
   }
 
   // Collect unique color combinations
@@ -393,6 +435,8 @@ paragraphMap.forEach((segs, paragraph) => {
 
   segs.forEach((seg, segIndex) => {
     const row = document.createElement('tr');
+    row.dataset.questionNum = String(seg.questionNum || '');
+    row._seg = seg;
 
     // Question and Paragraph cells - only on first row of this paragraph
     if (segIndex === 0) {
@@ -462,6 +506,78 @@ paragraphMap.forEach((segs, paragraph) => {
 });
 
 table.appendChild(tbody);
+
+const allRows = Array.from(tbody.rows);
+
+// Define updateFilter function locally
+const updateFilter = function() {
+  const checkedQs = new Set();
+  for (let i = 0; i < this._checkboxes.length; i++) {
+    if (this._checkboxes[i].checked) {
+      checkedQs.add(this._checkboxes[i].dataset.questionNum);
+    }
+  }
+
+  let visibleEntries = 0;
+  let visibleWords = 0;
+  let visibleChars = 0;
+  const visibleStats = {};
+  this._colorCombos.forEach(combo => {
+    visibleStats[combo.key] = {entries: 0, words: 0, chars: 0};
+  });
+
+  this._allRows.forEach(row => {
+    const qNum = row.dataset.questionNum;
+    const isVisible = checkedQs.size === 0 || checkedQs.has(qNum);
+    row.style.display = isVisible ? '' : 'none';
+    if (isVisible && row._seg) {
+      const seg = row._seg;
+      const combo = this._comboMap.get(seg.key);
+      if (combo) {
+        const key = combo.key;
+        visibleStats[key].entries += 1;
+        const trimmedText = (seg.text || '').trim();
+        const words = trimmedText.split(/\s+/).filter(w => w.length > 0).length;
+        const chars = trimmedText.length;
+        visibleStats[key].words += words;
+        visibleStats[key].chars += chars;
+        visibleEntries += 1;
+        visibleWords += words;
+        visibleChars += chars;
+      }
+    }
+  });
+
+  // Update headers
+  const comboIndex = 2;
+  this._colorCombos.forEach((combo, i) => {
+    const th = this._headerRow.children[comboIndex + i];
+    const stats = visibleStats[combo.key];
+    const vEntries = stats.entries;
+    const vWords = stats.words;
+    const vChars = stats.chars;
+    const entryPct = visibleEntries > 0 ? Math.round((vEntries / visibleEntries) * 100) : 0;
+    const wordPct = visibleWords > 0 ? Math.round((vWords / visibleWords) * 100) : 0;
+    const charPct = visibleChars > 0 ? Math.round((vChars / visibleChars) * 100) : 0;
+    th.title = 'Percentages: entries ' + entryPct + '%, words ' + wordPct + '%, chars ' + charPct + '%';
+    const barDiv = th.querySelector('.combo-bar');
+    barDiv.style.height = wordPct + '%';
+    const textWrapper = th.querySelector('.combo-text');
+    textWrapper.textContent = vEntries + ' entries (' + entryPct + '%)\n' + vWords + ' words (' + wordPct + '%)\n' + vChars + ' chars (' + charPct + '%)';
+  });
+};
+
+// Setup filter after table is built
+if (filterDiv && filterDiv._checkboxes) {
+  filterDiv._allRows = allRows;
+  filterDiv._headerRow = headerRow;
+  filterDiv._colorCombos = colorCombos;
+  filterDiv._comboMap = comboMap;
+  filterDiv.addEventListener('change', function(event) {
+    updateFilter.call(this);
+  });
+  updateFilter.call(filterDiv);
+}
 
 tableContainer.appendChild(table);
 container.appendChild(tableContainer);
