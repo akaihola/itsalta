@@ -244,6 +244,30 @@ function renderSegments(container, title, segments){
     paragraphMap.get(seg.paragraph).push(seg);
   });
 
+  // Initialize stats for columns
+  colorCombos.forEach(combo => {
+    combo.stats = {entries: 0, words: 0, chars: 0};
+  });
+
+  let globalEntries = 0;
+  let globalWords = 0;
+  let globalChars = 0;
+
+  segments.forEach(seg => {
+    const combo = comboMap.get(seg.key);
+    if (combo) {
+      combo.stats.entries += 1;
+      const trimmedText = seg.text.trim();
+      const words = trimmedText.split(/\s+/).filter(w => w.length > 0).length;
+      const chars = trimmedText.length;
+      combo.stats.words += words;
+      combo.stats.chars += chars;
+      globalEntries += 1;
+      globalWords += words;
+      globalChars += chars;
+    }
+  });
+
   // Create table container for horizontal scrolling
   const tableContainer = document.createElement('div');
   tableContainer.className = 'table-container';
@@ -253,6 +277,7 @@ function renderSegments(container, title, segments){
   table.style.width = 'auto';
   table.style.minWidth = '100%';
   table.style.borderCollapse = 'collapse';
+  table.style.tableLayout = 'auto';
 
   // Create header row
   const thead = document.createElement('thead');
@@ -273,17 +298,18 @@ function renderSegments(container, title, segments){
   // Color combination column headers
   colorCombos.forEach(combo => {
     const th = document.createElement('th');
-    const parts = [];
-    if (combo.foreground) parts.push(`FG: ${combo.foreground}`);
-    if (combo.background) parts.push(`BG: ${combo.background}`);
-    th.textContent = parts.join(' / ');
+    th.textContent = `${combo.stats.entries} entries (${Math.round((combo.stats.entries / globalEntries) * 100)}%)\n${combo.stats.words} words (${Math.round((combo.stats.words / globalWords) * 100)}%)\n${combo.stats.chars} chars (${Math.round((combo.stats.chars / globalChars) * 100)}%)`;
+    th.title = `Percentages: entries ${Math.round((combo.stats.entries / globalEntries) * 100)}%, words ${Math.round((combo.stats.words / globalWords) * 100)}%, chars ${Math.round((combo.stats.chars / globalChars) * 100)}%`;
     th.style.border = '1px solid #ddd';
     th.style.padding = '4px 6px';
     th.style.backgroundColor = '#f5f5f5';
     th.style.textAlign = 'left';
     th.style.fontWeight = 'bold';
     th.style.fontSize = '11px';
-    th.style.whiteSpace = 'nowrap';
+    th.style.whiteSpace = 'pre';
+    th.style.wordBreak = 'keep-all';
+    th.style.overflowWrap = 'normal';
+    th.style.minWidth = 'max-content';
     headerRow.appendChild(th);
   });
 
@@ -367,8 +393,9 @@ paragraphMap.forEach((segs, paragraph) => {
 });
 
 table.appendChild(tbody);
-  tableContainer.appendChild(table);
-  container.appendChild(tableContainer);
+
+tableContainer.appendChild(table);
+container.appendChild(tableContainer);
 
   // Batch size: Adjust based on testing (10-20 is usually smooth for most devices)
   const BATCH_SIZE = 10;
