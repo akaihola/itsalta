@@ -496,7 +496,8 @@ function findFormattedSegments(doc){
     const hasHighlight = highlightKey && highlightKey !== 'none' && highlightKey !== 'clear' && highlightKey !== 'default' && highlightKey !== 'auto';
 
     // Determine foreground color
-    const colorKey = colorVal ? colorVal.toLowerCase() : '';
+    let colorKey = colorVal ? colorVal.toLowerCase() : '';
+    if (colorKey === '333333') colorKey = '';
     const hasColor = colorKey && colorKey !== 'auto';
 
     // Only track segments that have at least one custom color (foreground or background)
