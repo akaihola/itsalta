@@ -35,18 +35,13 @@
     table-layout: auto;
   }
 
-  /* Lock first column */
-  th:first-child,
-  td:first-child {
+  /* Lock first column header */
+  th:first-child {
     position: sticky;
     left: 0;
-    background: white;
+    background-color: #f5f5f5;
     z-index: 1;
     border-right: 2px solid #ddd !important;
-  }
-
-  th:first-child {
-    background-color: #f5f5f5;
   }
 
   th {
@@ -308,13 +303,18 @@ paragraphMap.forEach((segs, paragraph) => {
     // Paragraph cell - only on first row of this paragraph
     if (segIndex === 0) {
       td1 = document.createElement('td');
-      td1.style.border = '1px solid #ddd';
+      td1.style.border = '1px solid #f0f0f0';
       td1.style.padding = '0';
       td1.style.verticalAlign = 'top';
-      td1.style.maxWidth = '300px';
+      td1.style.width = '300px';
       if (segmentCount > 1) {
         td1.rowSpan = segmentCount;
       }
+      td1.style.position = 'sticky';
+      td1.style.left = '0';
+      td1.style.background = 'white';
+      td1.style.zIndex = '1';
+      td1.style.borderRight = '2px solid #ddd';
       paragraphCells.push({td: td1, text: paragraph || '(empty paragraph)'});
       row.appendChild(td1);
     }
@@ -322,7 +322,7 @@ paragraphMap.forEach((segs, paragraph) => {
     // Color combination cells - only show the segment in its matching column
     colorCombos.forEach(combo => {
       const td = document.createElement('td');
-      td.style.border = '1px solid #ddd';
+      td.style.border = '1px solid #f0f0f0';
       td.style.padding = '4px 6px';
       td.style.verticalAlign = 'top';
 
@@ -350,6 +350,15 @@ paragraphMap.forEach((segs, paragraph) => {
 
       row.appendChild(td);
     });
+
+    if (segIndex === segmentCount - 1) {
+      row.querySelectorAll('td').forEach(td => {
+        td.style.borderBottom = '2px solid #ddd';
+      });
+      if (td1) {
+        td1.style.borderBottom = '2px solid #ddd';
+      }
+    }
 
     tbody.appendChild(row);
   });
