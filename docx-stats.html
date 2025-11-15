@@ -695,7 +695,6 @@ function getParagraphText(paraOrRun){
 function parseParagraphsWithQuestions(doc) {
   const paragraphs = Array.from(doc.getElementsByTagName('w:p'));
   const paraInfos = [];
-  const debugDetails = [];
   let currentQuestion = null;
 
   for (const para of paragraphs) {
@@ -720,17 +719,6 @@ function parseParagraphsWithQuestions(doc) {
       questionText = currentQuestion.text;
     }
 
-    debugDetails.push({
-      index: paraInfos.length,
-      text: paraText,
-      isBullet,
-      match: match ? match[0] : null,
-      questionNum,
-      questionText,
-      isQuestion: !!(match && !isBullet),
-      isBulletAndHasCurrent: !!(isBullet && currentQuestion)
-    });
-
     paraInfos.push({
       para,
       text: paraText,
@@ -739,43 +727,8 @@ function parseParagraphsWithQuestions(doc) {
     });
   }
 
-  // Enhanced debugging
-  const detectedQuestions = debugDetails.filter(d => d.isQuestion).length;
-  const detectedBulletsUnderQ = debugDetails.filter(d => d.isBulletAndHasCurrent).length;
-  console.log(`Paragraph parsing summary: ${paragraphs.length} total paras, ${detectedQuestions} questions detected, ${detectedBulletsUnderQ} bullets under questions.`);
-
-  // Filter for detailed logging
-  const first10 = debugDetails.slice(0, 10);
-  const withDigits = debugDetails.filter(d => /\d/.test(d.text));
-  const withNibh = debugDetails.find(d => d.text.includes('Nibh erat per adipiscing mus auctoris mus sit turpis'));
-  const questionsOrBullets = debugDetails.filter(d => d.isQuestion || d.isBulletAndHasCurrent);
-
-  console.table('First 10 paragraphs:', first10);
-  if (withDigits.length > 0) {
-    console.table('Paragraphs with digits (potential questions):', withDigits);
-  }
-  if (withNibh) {
-    console.log('Specific paragraph with "Nibh...":', withNibh);
-  }
-  if (questionsOrBullets.length > 0) {
-    console.table('Detected questions and their bullets:', questionsOrBullets);
-  }
-  if (detectedQuestions === 0) {
-    console.warn('No questions detected! First 5 para texts for inspection:', debugDetails.slice(0, 5).map(d => d.text));
-  }
-
-  // Verbose debugging for bullets and post-questions
-  const potentialBullets = debugDetails.filter(d => /^\s*[•◦▪\-*o+]\s+/.test(d.text) || d.text.trim().startsWith('-') || d.text.trim().startsWith('*') || /^\s{2,}/.test(d.text));
-  potentialBullets.forEach(d => console.log(`Potential bullet at index ${d.index}: "${d.text.substring(0, 80)}..." | isBullet: ${d.isBullet} | startsWith: "${d.text.substring(0,10)}"`));
-
-  const questionsOnly = questionsOrBullets.filter(q => q.isQuestion);
-  questionsOnly.forEach(q => {
-    const next3 = debugDetails.slice(q.index + 1, q.index + 4);
-    next3.forEach(d => console.log(`After question ${q.questionNum} (index ${q.index}): index ${d.index} | text: "${d.text.substring(0, 80)}..." | isBullet: ${d.isBullet}`));
-  });
-
   return paraInfos;
- }
+}
 
 
 
