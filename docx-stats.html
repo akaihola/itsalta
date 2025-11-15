@@ -74,14 +74,19 @@
     margin-bottom: 6px;
   }
 
-  .paragraph-cell {
-    padding: 0 !important;
+  .paragraph-cell-wrapper {
+    padding: 4px 6px !important;
     width: 300px;
     position: sticky;
     left: 0;
     background: white;
     z-index: 1;
     border-right: 2px solid #ddd;
+    max-height: 120px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: normal;
+    word-wrap: break-word;
   }
 
   .combo-bar {
@@ -109,16 +114,10 @@
     border-radius: 2px;
   }
 
-  .truncate-text {
-    height: 100%;
-    width: 100%;
-    box-sizing: border-box;
-    padding: 4px 6px;
+  .paragraph-cell {
+    max-height: 120px;
     overflow: hidden;
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    word-wrap: break-word;
-    white-space: normal;
+    text-overflow: ellipsis;
   }
 
   .group-end td {
@@ -184,56 +183,48 @@ const {
 } = window.DocxUtils;
 
 fileInput.addEventListener('change', async (e) => {
-  const f = e.target.files && e.target.files[0];
+  const f = e.target.files?.[0];
   if (!f) return;
   resetUI();
   filenameBadge.textContent = f.name;
   filesizeEl.textContent = humanBytes(f.size);
-  message.textContent = 'Reading file...';
   showProgress(progress);
-  await updateProgress(progbar, 20);
 
   try {
+    message.textContent = 'Reading file...';
+    await updateProgress(progbar, 20);
     const ab = await f.arrayBuffer();
-    await updateProgress(progbar, 35);
+
     message.textContent = 'Parsing ZIP...';
+    await updateProgress(progbar, 35);
     const zip = parseZip(ab);
-    await updateProgress(progbar, 50);
 
-    // find document.xml entry
     const docEntry = zip.files.find(f => f.name === 'word/document.xml');
-    if (!docEntry) {
-      message.textContent = 'Could not find word/document.xml inside .docx — not a valid docx?';
-      resetProgress(progress, progbar);
-      return;
-    }
+    if (!docEntry) throw new Error('Could not find word/document.xml — not a valid docx?');
 
-    // inflate or get raw data
     message.textContent = 'Inflating document.xml...';
+    await updateProgress(progbar, 50);
     const docBytes = await getFileData(ab, docEntry);
-    await updateProgress(progbar, 70);
 
-    const decoder = new TextDecoder('utf-8');
-    const docXml = decoder.decode(docBytes);
-    await updateProgress(progbar, 80);
+    await updateProgress(progbar, 70);
+    const docXml = new TextDecoder('utf-8').decode(docBytes);
 
     message.textContent = 'Analyzing document...';
-    const parser = new DOMParser();
-    const doc = parser.parseFromString(docXml, 'application/xml');
+    await updateProgress(progbar, 80);
+    const doc = new DOMParser().parseFromString(docXml, 'application/xml');
     const colorSegments = findFormattedSegments(doc);
-    await updateProgress(progbar, 95);
 
+    await updateProgress(progbar, 95);
     resultDiv.style.display = 'block';
-    // Filter out segments from paragraphs without question numbers (before first question)
     const filteredSegments = colorSegments.filter(seg => seg.questionNum !== null);
     renderSegments(colorSegmentsDiv, 'Colored text segments', filteredSegments);
     message.textContent = 'Done.';
     await updateProgress(progbar, 100);
   } catch (err) {
     console.error(err);
-    message.innerHTML = '<span class="error">Error:</span> ' + (err && err.message ? err.message : String(err));
+    message.innerHTML = '<span class="error">Error:</span> ' + (err.message || String(err));
   } finally {
-    setTimeout(()=> resetProgress(progress, progbar), 600);
+    setTimeout(() => resetProgress(progress, progbar), 600);
   }
 });
 
@@ -247,36 +238,16 @@ function resetUI(){
 
 function wordColorToCSS(wordColor) {
   if (!wordColor) return null;
-
-  // Convert to lowercase for comparison
-  const color = wordColor.toLowerCase();
-
-  // If it's already a 6-digit hex, add # prefix
-  if (/^[0-9a-f]{6}$/i.test(color)) {
-    return '#' + color;
-  }
-
-  // Map Word highlight color names to CSS colors
-  const highlightMap = {
-    'yellow': '#FFFF00',
-    'green': '#00FF00',
-    'cyan': '#00FFFF',
-    'magenta': '#FF00FF',
-    'blue': '#0000FF',
-    'red': '#FF0000',
-    'darkblue': '#00008B',
-    'darkcyan': '#008B8B',
-    'darkgreen': '#006400',
-    'darkmagenta': '#8B008B',
-    'darkred': '#8B0000',
-    'darkyellow': '#808000',
-    'darkgray': '#A9A9A9',
-    'lightgray': '#D3D3D3',
-    'black': '#000000',
-    'white': '#FFFFFF'
+  const c = wordColor.toLowerCase();
+  if (/^[0-9a-f]{6}$/i.test(c)) return '#' + c;
+  const map = {
+    yellow: '#FFFF00', green: '#00FF00', cyan: '#00FFFF', magenta: '#FF00FF',
+    blue: '#0000FF', red: '#FF0000', darkblue: '#00008B', darkcyan: '#008B8B',
+    darkgreen: '#006400', darkmagenta: '#8B008B', darkred: '#8B0000',
+    darkyellow: '#808000', darkgray: '#A9A9A9', lightgray: '#D3D3D3',
+    black: '#000000', white: '#FFFFFF'
   };
-
-  return highlightMap[color] || null;
+  return map[c] || null;
 }
 
 
@@ -285,7 +256,6 @@ function truncate(text, maxLen) {
   return typeof text === 'string' && text.length > maxLen ? text.slice(0, maxLen) + '...' : text;
 }
 
-// Helper: Calculate word count and character count for a text segment
 function calculateTextStats(text) {
   const trimmed = text.trim();
   const words = trimmed.split(/\s+/).filter(w => w.length > 0).length;
@@ -293,10 +263,8 @@ function calculateTextStats(text) {
   return { words, chars };
 }
 
-// Helper: Build and return the question filter checkboxes
 function buildQuestionFilter(segments, filterDiv) {
   if (!filterDiv) return null;
-
   filterDiv.innerHTML = '';
   const uniqueQuestions = new Map();
   segments.forEach(seg => {
@@ -311,7 +279,6 @@ function buildQuestionFilter(segments, filterDiv) {
   }
 
   filterDiv.style.display = 'block';
-  const checkboxes = [];
   uniqueQuestions.forEach((text, num) => {
     const div = document.createElement('div');
     div.style.marginBottom = '4px';
@@ -319,250 +286,128 @@ function buildQuestionFilter(segments, filterDiv) {
     cb.type = 'checkbox';
     cb.checked = true;
     cb.dataset.questionNum = String(num);
-    checkboxes.push(cb);
     const label = document.createElement('label');
     label.style.marginLeft = '4px';
     label.style.cursor = 'pointer';
-    label.style.display = 'inline';
     label.appendChild(document.createTextNode(`Q${num}: ${truncate(text, 50)}`));
     div.appendChild(cb);
     div.appendChild(label);
     filterDiv.appendChild(div);
   });
 
-  return checkboxes;
+  return filterDiv.querySelectorAll('input[type="checkbox"]');
 }
 
-// Helper: Build table with header and body, calculating stats inline
-function buildTableWithData(segments) {
-  // Calculate stats while building color combos
-  const comboMap = new Map();
-  const colorCombos = [];
-  let globalEntries = 0;
-  let globalWords = 0;
-  let globalChars = 0;
-
+function calcStats(segments) {
+  const combos = [];
+  const map = new Map();
   segments.forEach(seg => {
-    if (!comboMap.has(seg.key)) {
-      const combo = {
-        key: seg.key,
-        foreground: seg.foreground,
-        background: seg.background,
-        stats: { entries: 0, words: 0, chars: 0 }
-      };
-      comboMap.set(seg.key, combo);
-      colorCombos.push(combo);
+    if (!map.has(seg.key)) {
+      const c = { key: seg.key, fg: seg.foreground, bg: seg.background, entries: 0, words: 0, chars: 0 };
+      map.set(seg.key, c);
+      combos.push(c);
     }
-
-    const combo = comboMap.get(seg.key);
-    const { words, chars } = calculateTextStats(seg.text);
-    combo.stats.entries += 1;
-    combo.stats.words += words;
-    combo.stats.chars += chars;
-    globalEntries += 1;
-    globalWords += words;
-    globalChars += chars;
+    const c = map.get(seg.key);
+    const stats = calculateTextStats(seg.text);
+    c.entries++;
+    c.words += stats.words;
+    c.chars += stats.chars;
   });
-  // Create header
+  return combos;
+}
+
+function updateHeaders(combos, headerRow) {
+  const totals = combos.reduce((acc, c) => ({ entries: acc.entries + c.entries, words: acc.words + c.words, chars: acc.chars + c.chars }), { entries: 0, words: 0, chars: 0 });
+  combos.forEach((c, idx) => {
+    const th = headerRow.children[2 + idx];
+    const ePct = Math.round((c.entries / totals.entries) * 100) || 0;
+    const wPct = Math.round((c.words / totals.words) * 100) || 0;
+    const cPct = Math.round((c.chars / totals.chars) * 100) || 0;
+    th.title = `Percentages: entries ${ePct}%, words ${wPct}%, chars ${cPct}%`;
+    th.querySelector('.combo-bar').style.height = `${wPct}%`;
+    th.querySelector('.combo-text').textContent = `${c.entries} entries (${ePct}%)\n${c.words} words (${wPct}%)\n${c.chars} chars (${cPct}%)`;
+  });
+}
+
+function buildTableWithData(segments) {
+  const combos = calcStats(segments);
+
   const thead = document.createElement('thead');
   const headerRow = document.createElement('tr');
+  headerRow.innerHTML = '<th>Question</th><th>Paragraph</th>';
 
-  const thQuestion = document.createElement('th');
-  thQuestion.textContent = 'Question';
-  headerRow.appendChild(thQuestion);
-
-  const thParagraph = document.createElement('th');
-  thParagraph.textContent = 'Paragraph';
-  headerRow.appendChild(thParagraph);
-
-  colorCombos.forEach(combo => {
+  combos.forEach(c => {
     const th = document.createElement('th');
-    const entryPct = Math.round((combo.stats.entries / globalEntries) * 100);
-    const wordPct = Math.round((combo.stats.words / globalWords) * 100);
-    const charPct = Math.round((combo.stats.chars / globalChars) * 100);
-
-    th.title = `Percentages: entries ${entryPct}%, words ${wordPct}%, chars ${charPct}%`;
-
-    const barDiv = document.createElement('div');
-    barDiv.className = 'combo-bar';
-    barDiv.style.height = `${wordPct}%`;
-    barDiv.style.backgroundColor = combo.background || '#ffffff';
-    th.appendChild(barDiv);
-
-    const textWrapper = document.createElement('div');
-    textWrapper.className = 'combo-text';
-    textWrapper.textContent = `${combo.stats.entries} entries (${entryPct}%)\n${combo.stats.words} words (${wordPct}%)\n${combo.stats.chars} chars (${charPct}%)`;
-    th.appendChild(textWrapper);
-
+    const bar = document.createElement('div');
+    bar.className = 'combo-bar';
+    bar.style.backgroundColor = c.bg || '#ffffff';
+    const txt = document.createElement('div');
+    txt.className = 'combo-text';
+    th.appendChild(bar);
+    th.appendChild(txt);
     headerRow.appendChild(th);
   });
-
   thead.appendChild(headerRow);
+  updateHeaders(combos, headerRow);
 
-  // Create body
-  const paragraphMap = new Map();
+  const paraMap = new Map();
   segments.forEach(seg => {
-    if (!paragraphMap.has(seg.paragraph)) {
-      paragraphMap.set(seg.paragraph, []);
-    }
-    paragraphMap.get(seg.paragraph).push(seg);
+    if (!paraMap.has(seg.paragraph)) paraMap.set(seg.paragraph, []);
+    paraMap.get(seg.paragraph).push(seg);
   });
 
   const tbody = document.createElement('tbody');
-  const paragraphCells = [];
-
-  paragraphMap.forEach((segs, paragraph) => {
+  paraMap.forEach((segs, para) => {
     if (!segs[0].questionNum) return;
-
-    const segmentCount = segs.length;
-    segs.forEach((seg, segIndex) => {
+    segs.forEach((seg, i) => {
       const row = document.createElement('tr');
       row.dataset.questionNum = String(seg.questionNum || '');
       row._seg = seg;
 
-      let tdQuestion = null;
-      let tdParagraph = null;
-
-      // First row in paragraph gets question and paragraph cells
-      if (segIndex === 0) {
-        tdQuestion = document.createElement('td');
+      if (i === 0) {
+        const tdQ = document.createElement('td');
         if (seg.questionNum) {
-          tdQuestion.textContent = seg.questionNum;
-          tdQuestion.title = seg.questionText || '';
+          tdQ.textContent = seg.questionNum;
+          tdQ.title = seg.questionText || '';
         }
-        if (segmentCount > 1) {
-          tdQuestion.rowSpan = segmentCount;
-        }
-        row.appendChild(tdQuestion);
+        if (segs.length > 1) tdQ.rowSpan = segs.length;
+        row.appendChild(tdQ);
 
-        tdParagraph = document.createElement('td');
-        tdParagraph.className = 'paragraph-cell';
-        if (segmentCount > 1) {
-          tdParagraph.rowSpan = segmentCount;
-        }
-        row.appendChild(tdParagraph);
+        const tdP = document.createElement('td');
+        tdP.className = 'paragraph-cell-wrapper';
+        tdP.textContent = para || '(empty paragraph)';
+        if (segs.length > 1) tdP.rowSpan = segs.length;
+        row.appendChild(tdP);
 
-        paragraphCells.push({
-          td: tdParagraph,
-          text: paragraph || '(empty paragraph)'
-        });
+        if (i === segs.length - 1) {
+          tdQ.style.borderBottom = '2px solid #ddd';
+          tdP.style.borderBottom = '2px solid #ddd';
+        }
       }
 
-      // Add color combo cells
-      colorCombos.forEach(combo => {
+      combos.forEach(c => {
         const td = document.createElement('td');
-        if (seg.key === combo.key) {
+        if (seg.key === c.key) {
           const span = document.createElement('span');
           span.textContent = seg.text;
-
-          const fgColor = wordColorToCSS(seg.foreground);
-          if (fgColor) span.style.color = fgColor;
-
-          const bgColor = wordColorToCSS(seg.background);
-          if (bgColor) {
+          const fg = wordColorToCSS(seg.foreground);
+          if (fg) span.style.color = fg;
+          const bg = wordColorToCSS(seg.background);
+          if (bg) {
             span.className = 'colored-text';
-            span.style.backgroundColor = bgColor;
+            span.style.backgroundColor = bg;
           }
-
           td.appendChild(span);
         }
         row.appendChild(td);
       });
 
-      // Mark last row in paragraph group
-      if (segIndex === segmentCount - 1) {
-        row.className = 'group-end';
-        if (tdQuestion) tdQuestion.style.borderBottom = '2px solid #ddd';
-        if (tdParagraph) tdParagraph.style.borderBottom = '2px solid #ddd';
-      }
-
+      if (i === segs.length - 1) row.className = 'group-end';
       tbody.appendChild(row);
     });
   });
 
-  return { thead, headerRow, tbody, paragraphCells, colorCombos, comboMap };
-}
-
-// Helper: Update filter display based on checkbox state
-function updateFilterDisplay(checkboxes, allRows, headerRow, colorCombos, comboMap) {
-  const checkedQs = new Set();
-  checkboxes.forEach(cb => {
-    if (cb.checked) checkedQs.add(cb.dataset.questionNum);
-  });
-
-  const visibleStats = Object.fromEntries(colorCombos.map(c => [c.key, { entries: 0, words: 0, chars: 0 }]));
-  let visibleTotals = { entries: 0, words: 0, chars: 0 };
-
-  allRows.forEach(row => {
-    const isVisible = checkedQs.size === 0 || checkedQs.has(row.dataset.questionNum);
-    row.style.display = isVisible ? '' : 'none';
-
-    if (isVisible && row._seg) {
-      const { words, chars } = calculateTextStats(row._seg.text);
-      const stats = visibleStats[row._seg.key];
-      if (stats) {
-        stats.entries += 1;
-        stats.words += words;
-        stats.chars += chars;
-        visibleTotals.entries += 1;
-        visibleTotals.words += words;
-        visibleTotals.chars += chars;
-      }
-    }
-  });
-
-  colorCombos.forEach((combo, i) => {
-    const th = headerRow.children[2 + i];
-    const stats = visibleStats[combo.key];
-    const entryPct = visibleTotals.entries > 0 ? Math.round((stats.entries / visibleTotals.entries) * 100) : 0;
-    const wordPct = visibleTotals.words > 0 ? Math.round((stats.words / visibleTotals.words) * 100) : 0;
-    const charPct = visibleTotals.chars > 0 ? Math.round((stats.chars / visibleTotals.chars) * 100) : 0;
-
-    th.title = `Percentages: entries ${entryPct}%, words ${wordPct}%, chars ${charPct}%`;
-    th.querySelector('.combo-bar').style.height = `${wordPct}%`;
-    th.querySelector('.combo-text').textContent =
-      `${stats.entries} entries (${entryPct}%)\n${stats.words} words (${wordPct}%)\n${stats.chars} chars (${charPct}%)`;
-  });
-}
-
-// Helper: Process paragraph cells in batches for performance
-function processParagraphCellsBatched(cells) {
-  const BATCH_SIZE = 10;
-
-  function processBatch(startIndex = 0) {
-    const endIndex = Math.min(startIndex + BATCH_SIZE, cells.length);
-
-    for (let i = startIndex; i < endIndex; i++) {
-      const { td, text } = cells[i];
-      const totalHeight = td.offsetHeight;
-      if (totalHeight > 0) {
-        td.style.height = `${totalHeight}px`;
-        td.style.overflow = 'hidden';
-
-        const innerDiv = document.createElement('div');
-        innerDiv.className = 'truncate-text';
-        innerDiv.textContent = text;
-
-        const fontSize = 11;
-        const lineHeightEm = 1.2;
-        const paddingVertical = 8;
-        const availableHeight = totalHeight - paddingVertical;
-        const maxLines = Math.max(1, Math.floor(availableHeight / (fontSize * lineHeightEm)) + 1);
-
-        innerDiv.style.webkitLineClamp = maxLines;
-        innerDiv.style.lineHeight = `${lineHeightEm}em`;
-        innerDiv.style.fontSize = `${fontSize}px`;
-
-        td.appendChild(innerDiv);
-      }
-    }
-
-    if (endIndex < cells.length) {
-      requestAnimationFrame(() => processBatch(endIndex));
-    }
-  }
-
-  requestAnimationFrame(() => processBatch());
+  return { thead, tbody, headerRow };
 }
 
 function renderSegments(container, title, segments) {
@@ -582,8 +427,7 @@ function renderSegments(container, title, segments) {
   const filterDiv = document.getElementById('question-filter');
   const checkboxes = buildQuestionFilter(segments, filterDiv);
 
-  const { thead, headerRow, tbody, paragraphCells, colorCombos, comboMap } =
-    buildTableWithData(segments);
+  const { thead, tbody, headerRow } = buildTableWithData(segments);
 
   const table = document.createElement('table');
   table.appendChild(thead);
@@ -594,79 +438,55 @@ function renderSegments(container, title, segments) {
   tableContainer.appendChild(table);
   container.appendChild(tableContainer);
 
-  if (filterDiv && checkboxes) {
-    const allRows = Array.from(tbody.rows);
-
+  if (checkboxes) {
     filterDiv.addEventListener('change', () => {
-      updateFilterDisplay(checkboxes, allRows, headerRow, colorCombos, comboMap);
-    });
-    updateFilterDisplay(checkboxes, allRows, headerRow, colorCombos, comboMap);
-  }
+      const checkedQs = new Set();
+      checkboxes.forEach(cb => { if (cb.checked) checkedQs.add(cb.dataset.questionNum); });
 
-  processParagraphCellsBatched(paragraphCells);
+      const visibleSegs = [];
+      Array.from(tbody.rows).forEach(row => {
+        const visible = checkedQs.size === 0 || checkedQs.has(row.dataset.questionNum);
+        row.style.display = visible ? '' : 'none';
+        if (visible && row._seg) visibleSegs.push(row._seg);
+      });
+
+      const combos = calcStats(visibleSegs);
+      updateHeaders(combos, headerRow);
+    });
+  }
 }
 
 function gatherRuns(doc){
   const runs = Array.from(doc.getElementsByTagName('w:r'));
-  if (runs.length) return runs;
-  return Array.from(doc.getElementsByTagName('*')).filter(node => node.localName === 'r');
+  return runs.length ? runs : Array.from(doc.getElementsByTagName('*')).filter(n => n.localName === 'r');
 }
 
-function getFirstChildByLocalName(node, localName){
+function getChild(node, localName){
   if (!node) return null;
   for (const child of node.childNodes){
-    if (child.nodeType === 1 && child.localName === localName){
-      return child;
-    }
+    if (child.nodeType === 1 && child.localName === localName) return child;
   }
   return null;
 }
 
-function getValAttribute(parent, childLocalName){
-  if (!parent) return null;
-  const child = getFirstChildByLocalName(parent, childLocalName);
-  if (!child) return null;
-  return child.getAttribute('w:val') || child.getAttribute('val');
+function getVal(parent, childLocalName){
+  const child = getChild(parent, childLocalName);
+  return child ? (child.getAttribute('w:val') || child.getAttribute('val')) : null;
 }
 
 function getRunText(run){
   const textNodes = Array.from(run.getElementsByTagName('w:t'));
-  if (textNodes.length){
-    return textNodes.map(node => node.textContent || '').join('');
-  }
-  return Array.from(run.childNodes).filter(node => node.nodeType === Node.TEXT_NODE).map(node => node.textContent || '').join('');
-}
-
-function summarizeSegmentText(text){
-  const collapsed = text.replace(/\s+/g, ' ').trim();
-  if (!collapsed){
-    return '(whitespace)';
-  }
-  if (collapsed.length <= 160){
-    return collapsed;
-  }
-  return collapsed.slice(0, 160) + '…';
+  return textNodes.length ? textNodes.map(n => n.textContent || '').join('') : '';
 }
 
 function getParagraphText(paraOrRun){
-  // Handle both paragraph elements and run elements
-  let para = paraOrRun;
-  if (paraOrRun.localName !== 'p') {
-    // If it's a run, find the parent paragraph element
-    para = paraOrRun.parentNode;
-    while (para && para.localName !== 'p'){
-      para = para.parentNode;
-    }
-  }
+  let para = paraOrRun.localName === 'p' ? paraOrRun : paraOrRun.parentNode;
+  while (para && para.localName !== 'p') para = para.parentNode;
   if (!para) return '';
 
-  // Get all text from all runs in this paragraph
-  const paraRuns = Array.from(para.getElementsByTagName('w:r'));
-  if (!paraRuns.length){
-    paraRuns.push(...Array.from(para.getElementsByTagName('*')).filter(node => node.localName === 'r'));
-  }
-
-  return paraRuns.map(r => getRunText(r)).join('').replace(/\s+/g, ' ').trim();
+  const runs = Array.from(para.getElementsByTagName('w:r'));
+  if (!runs.length) runs.push(...Array.from(para.getElementsByTagName('*')).filter(n => n.localName === 'r'));
+  return runs.map(r => getRunText(r)).join('').replace(/\s+/g, ' ').trim();
 }
 
 
@@ -678,31 +498,19 @@ function parseParagraphsWithQuestions(doc) {
 
   for (const para of paragraphs) {
     const paraText = getParagraphText(para);
-    const pPr = getFirstChildByLocalName(para, 'pPr');
-    const numPr = pPr ? getFirstChildByLocalName(pPr, 'numPr') : null;
-    const isListItem = !!numPr;
-    const isBullet = isListItem || /^\s*[\u2022•\-\*]\s*/.test(paraText);
+    const pPr = getChild(para, 'pPr');
+    const isBullet = (pPr && getChild(pPr, 'numPr')) || /^\s*[\u2022•\-\*]\s*/.test(paraText);
     const match = paraText.match(/^\s*(\d+)\.\s*(?![\d.\s]*$)(.*)/);
-    let questionNum = null;
-    let questionText = null;
 
     if (match && !isBullet) {
-      currentQuestion = {
-        num: match[1],
-        text: match[2].trim()
-      };
-      questionNum = currentQuestion.num;
-      questionText = currentQuestion.text;
-    } else if (currentQuestion) {
-      questionNum = currentQuestion.num;
-      questionText = currentQuestion.text;
+      currentQuestion = { num: match[1], text: match[2].trim() };
     }
 
     paraInfos.push({
       para,
       text: paraText,
-      questionNum,
-      questionText
+      questionNum: currentQuestion ? currentQuestion.num : null,
+      questionText: currentQuestion ? currentQuestion.text : null
     });
   }
 
@@ -721,31 +529,27 @@ function findFormattedSegments(doc){
   for (const run of runs){
     const text = getRunText(run);
     if (!text || !text.trim()) continue;
-    let paragraphElement = run.parentNode;
-    while (paragraphElement && paragraphElement.localName !== 'p') {
-      paragraphElement = paragraphElement.parentNode;
-    }
-    const paraInfo = paragraphElement ? paraToInfo.get(paragraphElement) : null;
-    const rPr = getFirstChildByLocalName(run, 'rPr');
-    const highlightVal = getValAttribute(rPr, 'highlight');
-    const colorVal = getValAttribute(rPr, 'color');
-    const shd = getFirstChildByLocalName(rPr, 'shd');
+
+    let para = run.parentNode;
+    while (para && para.localName !== 'p') para = para.parentNode;
+    const paraInfo = para ? paraToInfo.get(para) : null;
+
+    const rPr = getChild(run, 'rPr');
+    const highlightVal = getVal(rPr, 'highlight');
+    const colorVal = getVal(rPr, 'color');
+    const shd = getChild(rPr, 'shd');
     const shadingFill = shd ? (shd.getAttribute('w:fill') || shd.getAttribute('fill') || '').trim() : '';
 
-    // Determine background color
-    const highlightSource = shadingFill || highlightVal || '';
-    const highlightKey = highlightSource ? highlightSource.toLowerCase() : '';
-    const highlightLabel = shadingFill || highlightVal || '';
-    const hasHighlight = highlightKey && highlightKey !== 'none' && highlightKey !== 'clear' && highlightKey !== 'default' && highlightKey !== 'auto';
+    const bgSource = shadingFill || highlightVal || '';
+    const bgKey = bgSource.toLowerCase();
+    const hasBg = bgKey && bgKey !== 'none' && bgKey !== 'clear' && bgKey !== 'default' && bgKey !== 'auto';
 
-    // Determine foreground color
-    let colorKey = colorVal ? colorVal.toLowerCase() : '';
-    if (colorKey === '333333') colorKey = '';
-    const hasColor = colorKey && colorKey !== 'auto';
+    let fgKey = colorVal ? colorVal.toLowerCase() : '';
+    if (fgKey === '333333') fgKey = '';
+    const hasFg = fgKey && fgKey !== 'auto';
 
-    // Only track segments that have at least one custom color (foreground or background)
-    if (hasHighlight || hasColor){
-      const combinedKey = `fg:${colorKey || 'auto'}|bg:${highlightKey || 'auto'}`;
+    if (hasBg || hasFg){
+      const combinedKey = `fg:${fgKey || 'auto'}|bg:${bgKey || 'auto'}`;
       const paragraphText = getParagraphText(run);
 
       if (currentSegment && currentSegment.key === combinedKey && currentSegment.paragraph === paragraphText){
@@ -753,8 +557,8 @@ function findFormattedSegments(doc){
       } else {
         currentSegment = {
           key: combinedKey,
-          foreground: hasColor ? colorVal : null,
-          background: hasHighlight ? highlightLabel : null,
+          foreground: hasFg ? colorVal : null,
+          background: hasBg ? bgSource : null,
           text,
           paragraph: paragraphText,
           questionNum: paraInfo ? paraInfo.questionNum : null,
