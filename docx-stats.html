@@ -482,7 +482,7 @@ function findFormattedSegments(doc){
 
   for (const run of runs){
     const text = getRunText(run);
-    if (!text) continue;
+    if (!text || !text.trim()) continue;
     const rPr = getFirstChildByLocalName(run, 'rPr');
     const highlightVal = getValAttribute(rPr, 'highlight');
     const colorVal = getValAttribute(rPr, 'color');
