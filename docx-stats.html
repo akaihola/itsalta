@@ -285,70 +285,184 @@ function truncate(text, maxLen) {
   return typeof text === 'string' && text.length > maxLen ? text.slice(0, maxLen) + '...' : text;
 }
 
-function renderSegments(container, title, segments){
-  container.innerHTML = '';
-  const heading = document.createElement('h4');
-  heading.textContent = title;
-  container.appendChild(heading);
-  if (!segments || !segments.length) {
-    const note = document.createElement('p');
-    note.className = 'muted small';
-    note.textContent = 'No colored text segments detected.';
-    container.appendChild(note);
-    return;
-  }
+// Helper: Calculate word count and character count for a text segment
+function calculateTextStats(text) {
+  const trimmed = text.trim();
+  const words = trimmed.split(/\s+/).filter(w => w.length > 0).length;
+  const chars = trimmed.length;
+  return { words, chars };
+}
 
-  // Build question filter
-  const filterDiv = document.getElementById('question-filter');
-  if (filterDiv) {
-    filterDiv.innerHTML = '';
-    const uniqueQuestions = new Map();
-    segments.forEach(seg => {
-      if (seg.questionNum !== null && seg.questionText) {
-        uniqueQuestions.set(seg.questionNum, seg.questionText);
-      }
-    });
-    if (uniqueQuestions.size > 0) {
-      filterDiv.style.display = 'block';
-      const checkboxes = [];
-      uniqueQuestions.forEach((text, num) => {
-        const div = document.createElement('div');
-        div.style.marginBottom = '4px';
-        const cb = document.createElement('input');
-        cb.type = 'checkbox';
-        cb.checked = true;
-        cb.dataset.questionNum = String(num);
-        checkboxes.push(cb);
-        const label = document.createElement('label');
-        label.style.marginLeft = '4px';
-        label.style.cursor = 'pointer';
-        label.style.display = 'inline';
-        label.appendChild(document.createTextNode(`Q${num}: ${truncate(text, 50)}`));
-        div.appendChild(cb);
-        div.appendChild(label);
-        filterDiv.appendChild(div);
-      });
-      filterDiv._checkboxes = checkboxes;
-    } else {
-      filterDiv.style.display = 'none';
-    }
-  }
+// Helper: Build and return the question filter checkboxes
+function buildQuestionFilter(segments, filterDiv) {
+  if (!filterDiv) return null;
 
-  // Collect unique color combinations
-  const colorCombos = [];
-  const comboMap = new Map();
+  filterDiv.innerHTML = '';
+  const uniqueQuestions = new Map();
   segments.forEach(seg => {
-    if (!comboMap.has(seg.key)) {
-      comboMap.set(seg.key, {
-        key: seg.key,
-        foreground: seg.foreground,
-        background: seg.background
-      });
-      colorCombos.push(comboMap.get(seg.key));
+    if (seg.questionNum !== null && seg.questionText) {
+      uniqueQuestions.set(seg.questionNum, seg.questionText);
     }
   });
 
-  // Group segments by paragraph
+  if (uniqueQuestions.size === 0) {
+    filterDiv.style.display = 'none';
+    return null;
+  }
+
+  filterDiv.style.display = 'block';
+  const checkboxes = [];
+  uniqueQuestions.forEach((text, num) => {
+    const div = document.createElement('div');
+    div.style.marginBottom = '4px';
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.checked = true;
+    cb.dataset.questionNum = String(num);
+    checkboxes.push(cb);
+    const label = document.createElement('label');
+    label.style.marginLeft = '4px';
+    label.style.cursor = 'pointer';
+    label.style.display = 'inline';
+    label.appendChild(document.createTextNode(`Q${num}: ${truncate(text, 50)}`));
+    div.appendChild(cb);
+    div.appendChild(label);
+    filterDiv.appendChild(div);
+  });
+
+  return checkboxes;
+}
+
+// Helper: Collect unique color combinations and calculate stats
+function collectColorCombosWithStats(segments) {
+  const comboMap = new Map();
+  const colorCombos = [];
+  let globalEntries = 0;
+  let globalWords = 0;
+  let globalChars = 0;
+
+  segments.forEach(seg => {
+    if (!comboMap.has(seg.key)) {
+      const combo = {
+        key: seg.key,
+        foreground: seg.foreground,
+        background: seg.background,
+        stats: { entries: 0, words: 0, chars: 0 }
+      };
+      comboMap.set(seg.key, combo);
+      colorCombos.push(combo);
+    }
+
+    const combo = comboMap.get(seg.key);
+    const { words, chars } = calculateTextStats(seg.text);
+    combo.stats.entries += 1;
+    combo.stats.words += words;
+    combo.stats.chars += chars;
+    globalEntries += 1;
+    globalWords += words;
+    globalChars += chars;
+  });
+
+  return { colorCombos, comboMap, globalEntries, globalWords, globalChars };
+}
+
+// Helper: Create table header row with color combo columns
+function createTableHeader(colorCombos, globalEntries, globalWords, globalChars) {
+  const thead = document.createElement('thead');
+  const headerRow = document.createElement('tr');
+
+  const thQuestion = document.createElement('th');
+  thQuestion.textContent = 'Question';
+  headerRow.appendChild(thQuestion);
+
+  const thParagraph = document.createElement('th');
+  thParagraph.textContent = 'Paragraph';
+  headerRow.appendChild(thParagraph);
+
+  colorCombos.forEach(combo => {
+    const th = document.createElement('th');
+    const entryPct = Math.round((combo.stats.entries / globalEntries) * 100);
+    const wordPct = Math.round((combo.stats.words / globalWords) * 100);
+    const charPct = Math.round((combo.stats.chars / globalChars) * 100);
+
+    th.title = `Percentages: entries ${entryPct}%, words ${wordPct}%, chars ${charPct}%`;
+
+    const barDiv = document.createElement('div');
+    barDiv.className = 'combo-bar';
+    barDiv.style.height = `${wordPct}%`;
+    barDiv.style.backgroundColor = combo.background || '#ffffff';
+    th.appendChild(barDiv);
+
+    const textWrapper = document.createElement('div');
+    textWrapper.className = 'combo-text';
+    textWrapper.textContent = `${combo.stats.entries} entries (${entryPct}%)\n${combo.stats.words} words (${wordPct}%)\n${combo.stats.chars} chars (${charPct}%)`;
+    th.appendChild(textWrapper);
+
+    headerRow.appendChild(th);
+  });
+
+  thead.appendChild(headerRow);
+  return { thead, headerRow };
+}
+
+// Helper: Create a single table row for a segment
+function createSegmentRow(seg, segIndex, segmentCount, colorCombos, isFirstInParagraph, paragraph) {
+  const row = document.createElement('tr');
+  row.dataset.questionNum = String(seg.questionNum || '');
+  row._seg = seg;
+
+  const cells = { tdQuestion: null, tdParagraph: null };
+
+  if (isFirstInParagraph) {
+    cells.tdQuestion = document.createElement('td');
+    if (seg.questionNum) {
+      cells.tdQuestion.textContent = seg.questionNum;
+      cells.tdQuestion.title = seg.questionText || '';
+    }
+    if (segmentCount > 1) {
+      cells.tdQuestion.rowSpan = segmentCount;
+    }
+    row.appendChild(cells.tdQuestion);
+
+    cells.tdParagraph = document.createElement('td');
+    cells.tdParagraph.className = 'paragraph-cell';
+    if (segmentCount > 1) {
+      cells.tdParagraph.rowSpan = segmentCount;
+    }
+    row.appendChild(cells.tdParagraph);
+  }
+
+  colorCombos.forEach(combo => {
+    const td = document.createElement('td');
+    if (seg.key === combo.key) {
+      const span = document.createElement('span');
+      span.textContent = seg.text;
+
+      const fgColor = wordColorToCSS(seg.foreground);
+      if (fgColor) span.style.color = fgColor;
+
+      const bgColor = wordColorToCSS(seg.background);
+      if (bgColor) {
+        span.className = 'colored-text';
+        span.style.backgroundColor = bgColor;
+      }
+
+      td.appendChild(span);
+    }
+    row.appendChild(td);
+  });
+
+  if (segIndex === segmentCount - 1) {
+    row.className = 'group-end';
+    if (cells.tdQuestion) cells.tdQuestion.style.borderBottom = '2px solid #ddd';
+    if (cells.tdParagraph) cells.tdParagraph.style.borderBottom = '2px solid #ddd';
+  }
+
+  return { row, cells };
+}
+
+// Helper: Create table body with all rows
+function createTableBody(segments, colorCombos) {
   const paragraphMap = new Map();
   segments.forEach(seg => {
     if (!paragraphMap.has(seg.paragraph)) {
@@ -357,274 +471,172 @@ function renderSegments(container, title, segments){
     paragraphMap.get(seg.paragraph).push(seg);
   });
 
-  // Initialize stats for columns
-  colorCombos.forEach(combo => {
-    combo.stats = {entries: 0, words: 0, chars: 0};
-  });
+  const tbody = document.createElement('tbody');
+  const paragraphCells = [];
 
-  let globalEntries = 0;
-  let globalWords = 0;
-  let globalChars = 0;
+  paragraphMap.forEach((segs, paragraph) => {
+    if (!segs[0].questionNum) return;
 
-  segments.forEach(seg => {
-    const combo = comboMap.get(seg.key);
-    if (combo) {
-      combo.stats.entries += 1;
-      const trimmedText = seg.text.trim();
-      const words = trimmedText.split(/\s+/).filter(w => w.length > 0).length;
-      const chars = trimmedText.length;
-      combo.stats.words += words;
-      combo.stats.chars += chars;
-      globalEntries += 1;
-      globalWords += words;
-      globalChars += chars;
-    }
-  });
+    const segmentCount = segs.length;
+    segs.forEach((seg, segIndex) => {
+      const { row, cells } = createSegmentRow(
+        seg, segIndex, segmentCount, colorCombos,
+        segIndex === 0, paragraph
+      );
 
-  // Create table container for horizontal scrolling
-  const tableContainer = document.createElement('div');
-  tableContainer.className = 'table-container';
-
-  // Create table
-  const table = document.createElement('table');
-
-  // Create header row
-  const thead = document.createElement('thead');
-  const headerRow = document.createElement('tr');
-
-  // Question column header
-  const thQuestion = document.createElement('th');
-  thQuestion.textContent = 'Question';
-  headerRow.appendChild(thQuestion);
-
-  // Paragraph column header
-  const thParagraph = document.createElement('th');
-  thParagraph.textContent = 'Paragraph';
-  headerRow.appendChild(thParagraph);
-
-  // Color combination column headers
-  colorCombos.forEach(combo => {
-    const th = document.createElement('th');
-    th.title = `Percentages: entries ${Math.round((combo.stats.entries / globalEntries) * 100)}%, words ${Math.round((combo.stats.words / globalWords) * 100)}%, chars ${Math.round((combo.stats.chars / globalChars) * 100)}%`;
-    const wordPercentage = (combo.stats.words / globalWords) * 100;
-    const barColor = combo.background || '#ffffff';
-    const barDiv = document.createElement('div');
-    barDiv.className = 'combo-bar';
-    barDiv.style.height = `${wordPercentage}%`;
-    barDiv.style.backgroundColor = barColor;
-    th.appendChild(barDiv);
-    const textWrapper = document.createElement('div');
-    textWrapper.className = 'combo-text';
-    textWrapper.textContent = `${combo.stats.entries} entries (${Math.round((combo.stats.entries / globalEntries) * 100)}%)\n${combo.stats.words} words (${Math.round((combo.stats.words / globalWords) * 100)}%)\n${combo.stats.chars} chars (${Math.round((combo.stats.chars / globalChars) * 100)}%)`;
-    th.appendChild(textWrapper);
-    headerRow.appendChild(th);
-  });
-
-  thead.appendChild(headerRow);
-  table.appendChild(thead);
-
-// Create body rows
-const paragraphCells = [];
-const tbody = document.createElement('tbody');
-paragraphMap.forEach((segs, paragraph) => {
-  if (!segs[0].questionNum) return;
-
-  const segmentCount = segs.length;
-  let tdParagraph = null;
-  let tdQuestion = null;
-
-  segs.forEach((seg, segIndex) => {
-    const row = document.createElement('tr');
-    row.dataset.questionNum = String(seg.questionNum || '');
-    row._seg = seg;
-
-    // Question and Paragraph cells - only on first row of this paragraph
-    if (segIndex === 0) {
-      tdQuestion = document.createElement('td');
-      if (seg.questionNum) {
-        tdQuestion.textContent = seg.questionNum;
-        tdQuestion.title = seg.questionText || '';
-      } else {
-        tdQuestion.textContent = '';
-      }
-      if (segmentCount > 1) {
-        tdQuestion.rowSpan = segmentCount;
-      }
-      row.appendChild(tdQuestion);
-
-      tdParagraph = document.createElement('td');
-      tdParagraph.className = 'paragraph-cell';
-      if (segmentCount > 1) {
-        tdParagraph.rowSpan = segmentCount;
-      }
-      paragraphCells.push({td: tdParagraph, text: paragraph || '(empty paragraph)'});
-      row.appendChild(tdParagraph);
-    }
-
-    // Color combination cells - only show the segment in its matching column
-    colorCombos.forEach(combo => {
-      const td = document.createElement('td');
-
-      // Find if this segment matches this color combo
-      if (seg.key === combo.key) {
-        const span = document.createElement('span');
-        span.textContent = seg.text;
-
-        // Apply foreground color
-        const fgColor = wordColorToCSS(seg.foreground);
-        if (fgColor) {
-          span.style.color = fgColor;
-        }
-
-        // Apply background color
-        const bgColor = wordColorToCSS(seg.background);
-        if (bgColor) {
-          span.className = 'colored-text';
-          span.style.backgroundColor = bgColor;
-        }
-
-        td.appendChild(span);
+      if (cells.tdParagraph) {
+        paragraphCells.push({
+          td: cells.tdParagraph,
+          text: paragraph || '(empty paragraph)'
+        });
       }
 
-      row.appendChild(td);
+      tbody.appendChild(row);
     });
-
-    if (segIndex === segmentCount - 1) {
-      row.className = 'group-end';
-      if (tdQuestion) {
-        tdQuestion.style.borderBottom = '2px solid #ddd';
-      }
-      if (tdParagraph) {
-        tdParagraph.style.borderBottom = '2px solid #ddd';
-      }
-    }
-
-    tbody.appendChild(row);
   });
 
-
-});
-
-table.appendChild(tbody);
-
-const allRows = Array.from(tbody.rows);
-
-// Define updateFilter function locally
-const updateFilter = function() {
-  const checkedQs = new Set();
-  for (let i = 0; i < this._checkboxes.length; i++) {
-    if (this._checkboxes[i].checked) {
-      checkedQs.add(this._checkboxes[i].dataset.questionNum);
-    }
-  }
-
-  let visibleEntries = 0;
-  let visibleWords = 0;
-  let visibleChars = 0;
-  const visibleStats = {};
-  this._colorCombos.forEach(combo => {
-    visibleStats[combo.key] = {entries: 0, words: 0, chars: 0};
-  });
-
-  this._allRows.forEach(row => {
-    const qNum = row.dataset.questionNum;
-    const isVisible = checkedQs.size === 0 || checkedQs.has(qNum);
-    row.style.display = isVisible ? '' : 'none';
-    if (isVisible && row._seg) {
-      const seg = row._seg;
-      const combo = this._comboMap.get(seg.key);
-      if (combo) {
-        const key = combo.key;
-        visibleStats[key].entries += 1;
-        const trimmedText = (seg.text || '').trim();
-        const words = trimmedText.split(/\s+/).filter(w => w.length > 0).length;
-        const chars = trimmedText.length;
-        visibleStats[key].words += words;
-        visibleStats[key].chars += chars;
-        visibleEntries += 1;
-        visibleWords += words;
-        visibleChars += chars;
-      }
-    }
-  });
-
-  // Update headers
-  const comboIndex = 2;
-  this._colorCombos.forEach((combo, i) => {
-    const th = this._headerRow.children[comboIndex + i];
-    const stats = visibleStats[combo.key];
-    const vEntries = stats.entries;
-    const vWords = stats.words;
-    const vChars = stats.chars;
-    const entryPct = visibleEntries > 0 ? Math.round((vEntries / visibleEntries) * 100) : 0;
-    const wordPct = visibleWords > 0 ? Math.round((vWords / visibleWords) * 100) : 0;
-    const charPct = visibleChars > 0 ? Math.round((vChars / visibleChars) * 100) : 0;
-    th.title = 'Percentages: entries ' + entryPct + '%, words ' + wordPct + '%, chars ' + charPct + '%';
-    const barDiv = th.querySelector('.combo-bar');
-    barDiv.style.height = wordPct + '%';
-    const textWrapper = th.querySelector('.combo-text');
-    textWrapper.textContent = vEntries + ' entries (' + entryPct + '%)\n' + vWords + ' words (' + wordPct + '%)\n' + vChars + ' chars (' + charPct + '%)';
-  });
-};
-
-// Setup filter after table is built
-if (filterDiv && filterDiv._checkboxes) {
-  filterDiv._allRows = allRows;
-  filterDiv._headerRow = headerRow;
-  filterDiv._colorCombos = colorCombos;
-  filterDiv._comboMap = comboMap;
-  filterDiv.addEventListener('change', function(event) {
-    updateFilter.call(this);
-  });
-  updateFilter.call(filterDiv);
+  return { tbody, paragraphCells };
 }
 
-tableContainer.appendChild(table);
-container.appendChild(tableContainer);
+// Helper: Create filter update function
+function createFilterUpdateFunction(headerRow, colorCombos, comboMap) {
+  return function() {
+    const checkedQs = new Set();
+    this._checkboxes.forEach(cb => {
+      if (cb.checked) checkedQs.add(cb.dataset.questionNum);
+    });
 
-  // Batch size: Adjust based on testing (10-20 is usually smooth for most devices)
+    const visibleStats = {};
+    colorCombos.forEach(combo => {
+      visibleStats[combo.key] = { entries: 0, words: 0, chars: 0 };
+    });
+
+    let visibleEntries = 0;
+    let visibleWords = 0;
+    let visibleChars = 0;
+
+    this._allRows.forEach(row => {
+      const isVisible = checkedQs.size === 0 || checkedQs.has(row.dataset.questionNum);
+      row.style.display = isVisible ? '' : 'none';
+
+      if (isVisible && row._seg) {
+        const combo = comboMap.get(row._seg.key);
+        if (combo) {
+          const { words, chars } = calculateTextStats(row._seg.text);
+          const stats = visibleStats[combo.key];
+          stats.entries += 1;
+          stats.words += words;
+          stats.chars += chars;
+          visibleEntries += 1;
+          visibleWords += words;
+          visibleChars += chars;
+        }
+      }
+    });
+
+    colorCombos.forEach((combo, i) => {
+      const th = headerRow.children[2 + i];
+      const stats = visibleStats[combo.key];
+      const entryPct = visibleEntries > 0 ? Math.round((stats.entries / visibleEntries) * 100) : 0;
+      const wordPct = visibleWords > 0 ? Math.round((stats.words / visibleWords) * 100) : 0;
+      const charPct = visibleChars > 0 ? Math.round((stats.chars / visibleChars) * 100) : 0;
+
+      th.title = `Percentages: entries ${entryPct}%, words ${wordPct}%, chars ${charPct}%`;
+      th.querySelector('.combo-bar').style.height = `${wordPct}%`;
+      th.querySelector('.combo-text').textContent =
+        `${stats.entries} entries (${entryPct}%)\n${stats.words} words (${wordPct}%)\n${stats.chars} chars (${charPct}%)`;
+    });
+  };
+}
+
+// Helper: Process paragraph cells in batches for performance
+function processParagraphCellsBatched(cells) {
   const BATCH_SIZE = 10;
 
-  function processParagraphCellsBatch(cells, startIndex = 0) {
+  function processBatch(startIndex = 0) {
     const endIndex = Math.min(startIndex + BATCH_SIZE, cells.length);
 
     for (let i = startIndex; i < endIndex; i++) {
       const { td, text } = cells[i];
       const totalHeight = td.offsetHeight;
       if (totalHeight > 0) {
-        td.style.height = totalHeight + 'px';
+        td.style.height = `${totalHeight}px`;
         td.style.overflow = 'hidden';
 
         const innerDiv = document.createElement('div');
         innerDiv.className = 'truncate-text';
         innerDiv.textContent = text;
 
-        // Calculate max lines for line-clamp
         const fontSize = 11;
         const lineHeightEm = 1.2;
-        const lineHeightPx = fontSize * lineHeightEm;
         const paddingVertical = 8;
         const availableHeight = totalHeight - paddingVertical;
-        let maxLines = Math.floor(availableHeight / lineHeightPx) + 1;
-        if (maxLines < 1) maxLines = 1;
+        const maxLines = Math.max(1, Math.floor(availableHeight / (fontSize * lineHeightEm)) + 1);
+
         innerDiv.style.webkitLineClamp = maxLines;
-        innerDiv.style.lineHeight = lineHeightEm + 'em';
-        innerDiv.style.fontSize = fontSize + 'px';
+        innerDiv.style.lineHeight = `${lineHeightEm}em`;
+        innerDiv.style.fontSize = `${fontSize}px`;
 
         td.appendChild(innerDiv);
       }
     }
 
-    // If more batches remain, schedule the next one
     if (endIndex < cells.length) {
-      requestAnimationFrame(() => processParagraphCellsBatch(cells, endIndex));
+      requestAnimationFrame(() => processBatch(endIndex));
     }
   }
 
-  // Kick off the batched processing (deferred to next frame for layout)
-  requestAnimationFrame(() => {
-    processParagraphCellsBatch(paragraphCells);
-  });
+  requestAnimationFrame(() => processBatch());
+}
+
+function renderSegments(container, title, segments) {
+  container.innerHTML = '';
+  const heading = document.createElement('h4');
+  heading.textContent = title;
+  container.appendChild(heading);
+
+  if (!segments || !segments.length) {
+    const note = document.createElement('p');
+    note.className = 'muted small';
+    note.textContent = 'No colored text segments detected.';
+    container.appendChild(note);
+    return;
+  }
+
+  const filterDiv = document.getElementById('question-filter');
+  const checkboxes = buildQuestionFilter(segments, filterDiv);
+  if (checkboxes) filterDiv._checkboxes = checkboxes;
+
+  const { colorCombos, comboMap, globalEntries, globalWords, globalChars } =
+    collectColorCombosWithStats(segments);
+
+  const { thead, headerRow } = createTableHeader(colorCombos, globalEntries, globalWords, globalChars);
+  const { tbody, paragraphCells } = createTableBody(segments, colorCombos);
+
+  const table = document.createElement('table');
+  table.appendChild(thead);
+  table.appendChild(tbody);
+
+  const tableContainer = document.createElement('div');
+  tableContainer.className = 'table-container';
+  tableContainer.appendChild(table);
+  container.appendChild(tableContainer);
+
+  if (filterDiv && checkboxes) {
+    const allRows = Array.from(tbody.rows);
+    filterDiv._allRows = allRows;
+    filterDiv._headerRow = headerRow;
+    filterDiv._colorCombos = colorCombos;
+    filterDiv._comboMap = comboMap;
+
+    const updateFilter = createFilterUpdateFunction(headerRow, colorCombos, comboMap);
+    filterDiv.addEventListener('change', function() {
+      updateFilter.call(this);
+    });
+    updateFilter.call(filterDiv);
+  }
+
+  processParagraphCellsBatched(paragraphCells);
 }
 
 function gatherRuns(doc){
