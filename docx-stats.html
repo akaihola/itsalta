@@ -6,7 +6,10 @@
 <title>DOCX Quick Stats — Offline Demo</title>
 <link rel="stylesheet" href="assets/styles.css" />
 <style>
-  /* Make card fill page horizontally */
+  body {
+    margin: 0 !important;
+  }
+
   .card {
     max-width: none !important;
     margin: 0 !important;
@@ -15,11 +18,6 @@
     box-sizing: border-box;
   }
 
-  body {
-    margin: 0 !important;
-  }
-
-  /* Table scrolling container */
   .table-container {
     overflow-x: auto;
     overflow-y: visible;
@@ -27,47 +25,48 @@
     border: 1px solid #ddd;
   }
 
-  /* Table styles for horizontal scrolling */
   table {
     width: auto !important;
     min-width: 100%;
     font-size: 11px;
     table-layout: auto;
     border-collapse: collapse;
+
+    & th {
+      border: 1px solid #ddd;
+      background-color: #f5f5f5;
+      text-align: left;
+      font-weight: bold;
+      min-height: 60px;
+      position: relative;
+      white-space: nowrap;
+      font-size: 11px;
+      padding: 4px 6px !important;
+
+      &:first-child {
+        position: sticky;
+        left: 0;
+        z-index: 1;
+        border-right: 2px solid #ddd !important;
+      }
+
+      &:not(:first-child) {
+        white-space: pre;
+        word-break: keep-all;
+        overflow-wrap: normal;
+        min-width: max-content;
+      }
+    }
+
+    & td {
+      border: 1px solid #f0f0f0;
+      padding: 4px 6px !important;
+      vertical-align: top;
+    }
   }
 
-  /* Lock first column header */
-  th:first-child {
-    position: sticky;
-    left: 0;
-    background-color: #f5f5f5;
-    z-index: 1;
-    border-right: 2px solid #ddd !important;
-  }
-
-  th {
-    border: 1px solid #ddd;
-    background-color: #f5f5f5;
-    text-align: left;
-    font-weight: bold;
-    min-height: 60px;
-    position: relative;
-    white-space: nowrap;
-    font-size: 11px;
-    padding: 4px 6px !important;
-  }
-
-  th:not(:first-child) {
-    white-space: pre;
-    word-break: keep-all;
-    overflow-wrap: normal;
-    min-width: max-content;
-  }
-
-  td {
-    border: 1px solid #f0f0f0;
-    padding: 4px 6px !important;
-    vertical-align: top;
+  .group-end td {
+    border-bottom: 2px solid #ddd;
   }
 
   #color-segments h4 {
@@ -118,10 +117,6 @@
     max-height: 120px;
     overflow: hidden;
     text-overflow: ellipsis;
-  }
-
-  .group-end td {
-    border-bottom: 2px solid #ddd;
   }
 </style>
 </head>
@@ -222,7 +217,7 @@ fileInput.addEventListener('change', async (e) => {
     await updateProgress(progbar, 100);
   } catch (err) {
     console.error(err);
-    message.innerHTML = '<span class="error">Error:</span> ' + (err.message || String(err));
+    message.innerHTML = `<span class="error">Error:</span> ${err.message || String(err)}`;
   } finally {
     setTimeout(() => resetProgress(progress, progbar), 600);
   }
@@ -239,7 +234,7 @@ function resetUI(){
 function wordColorToCSS(wordColor) {
   if (!wordColor) return null;
   const c = wordColor.toLowerCase();
-  if (/^[0-9a-f]{6}$/i.test(c)) return '#' + c;
+  if (/^[0-9a-f]{6}$/i.test(c)) return `#${c}`;
   const map = {
     yellow: '#FFFF00', green: '#00FF00', cyan: '#00FFFF', magenta: '#FF00FF',
     blue: '#0000FF', red: '#FF0000', darkblue: '#00008B', darkcyan: '#008B8B',
@@ -247,7 +242,7 @@ function wordColorToCSS(wordColor) {
     darkyellow: '#808000', darkgray: '#A9A9A9', lightgray: '#D3D3D3',
     black: '#000000', white: '#FFFFFF'
   };
-  return map[c] || null;
+  return map[c] ?? null;
 }
 
 
@@ -281,21 +276,16 @@ function buildQuestionFilter(segments, filterDiv) {
 }
 
 function calcStats(segments) {
-  const combos = [];
   const map = new Map();
-  segments.forEach(seg => {
-    if (!map.has(seg.key)) {
-      const c = { key: seg.key, fg: seg.foreground, bg: seg.background, entries: 0, words: 0, chars: 0 };
-      map.set(seg.key, c);
-      combos.push(c);
-    }
-    const c = map.get(seg.key);
+  for (const seg of segments) {
     const stats = calculateTextStats(seg.text);
-    c.entries++;
-    c.words += stats.words;
-    c.chars += stats.chars;
-  });
-  return combos;
+    const existing = map.get(seg.key);
+    map.set(seg.key, existing
+      ? { ...existing, entries: existing.entries + 1, words: existing.words + stats.words, chars: existing.chars + stats.chars }
+      : { key: seg.key, fg: seg.foreground, bg: seg.background, entries: 1, words: stats.words, chars: stats.chars }
+    );
+  }
+  return Array.from(map.values());
 }
 
 function buildTableWithData(segments) {
@@ -310,16 +300,12 @@ function buildTableWithData(segments) {
     return `<th title="Percentages: entries ${ePct}%, words ${wPct}%, chars ${cPct}%"><div class="combo-bar" style="background-color:${c.bg || '#ffffff'};height:${wPct}%"></div><div class="combo-text">${c.entries} entries (${ePct}%)\n${c.words} words (${wPct}%)\n${c.chars} chars (${cPct}%)</div></th>`;
   }).join('')}</tr></thead><tbody></tbody>`;
 
-  const paraMap = new Map();
-  segments.forEach(seg => {
-    if (!paraMap.has(seg.paragraph)) paraMap.set(seg.paragraph, []);
-    paraMap.get(seg.paragraph).push(seg);
-  });
+  const paraMap = Object.groupBy(segments, seg => seg.paragraph);
 
   const tbody = table.querySelector('tbody');
   const headerRow = table.querySelector('thead tr');
 
-  paraMap.forEach((segs, para) => {
+  Object.entries(paraMap).forEach(([para, segs]) => {
     if (!segs[0].questionNum) return;
     segs.forEach((seg, i) => {
       const row = tbody.insertRow();
@@ -473,7 +459,7 @@ function findFormattedSegments(doc){
 
   for (const run of runs){
     const text = getRunText(run);
-    if (!text || !text.trim()) continue;
+    if (!text?.trim()) continue;
 
     let para = run.parentNode;
     while (para && para.localName !== 'p') para = para.parentNode;
@@ -483,13 +469,13 @@ function findFormattedSegments(doc){
     const highlightVal = getVal(rPr, 'highlight');
     const colorVal = getVal(rPr, 'color');
     const shd = getChild(rPr, 'shd');
-    const shadingFill = shd ? (shd.getAttribute('w:fill') || shd.getAttribute('fill') || '').trim() : '';
+    const shadingFill = (shd?.getAttribute('w:fill') ?? shd?.getAttribute('fill') ?? '').trim();
 
     const bgSource = shadingFill || highlightVal || '';
     const bgKey = bgSource.toLowerCase();
     const hasBg = bgKey && bgKey !== 'none' && bgKey !== 'clear' && bgKey !== 'default' && bgKey !== 'auto';
 
-    let fgKey = colorVal ? colorVal.toLowerCase() : '';
+    let fgKey = colorVal?.toLowerCase() ?? '';
     if (fgKey === '333333') fgKey = '';
     const hasFg = fgKey && fgKey !== 'auto';
 
@@ -497,7 +483,7 @@ function findFormattedSegments(doc){
       const combinedKey = `fg:${fgKey || 'auto'}|bg:${bgKey || 'auto'}`;
       const paragraphText = getParagraphText(run);
 
-      if (currentSegment && currentSegment.key === combinedKey && currentSegment.paragraph === paragraphText){
+      if (currentSegment?.key === combinedKey && currentSegment.paragraph === paragraphText){
         currentSegment.text += text;
       } else {
         currentSegment = {
@@ -506,8 +492,8 @@ function findFormattedSegments(doc){
           background: hasBg ? bgSource : null,
           text,
           paragraph: paragraphText,
-          questionNum: paraInfo ? paraInfo.questionNum : null,
-          questionText: paraInfo ? paraInfo.questionText : null
+          questionNum: paraInfo?.questionNum ?? null,
+          questionText: paraInfo?.questionText ?? null
         };
         colorSegments.push(currentSegment);
       }
