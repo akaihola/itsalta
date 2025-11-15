@@ -105,25 +105,31 @@
     await setProgress(progressBar, 15);
     try {
       const buffer = await file.arrayBuffer();
+      console.log('[main] File loaded, buffer size:', buffer.byteLength);
       await setProgress(progressBar, 30);
       messageEl.textContent = 'Parsing DOCX container...';
       const zip = parseZip(buffer);
+      console.log('[main] parseZip completed, files found:', zip.files.length);
       await setProgress(progressBar, 45);
       messageEl.textContent = 'Inflating word/document.xml...';
       const docXml = await inflateXml(zip, 'word/document.xml');
+      console.log('[main] inflateXml completed, docXml length:', docXml.length);
       await setProgress(progressBar, 60);
       messageEl.textContent = 'Generating lorem replacements...';
       const { anonymizedXml, stats } = anonymizeXml(docXml);
+      console.log('[main] anonymizeXml completed, stats:', stats);
       await setProgress(progressBar, 80);
       messageEl.textContent = 'Rebuilding DOCX archive...';
+      console.log('[rebuild] Starting rebuildDocx with buffer size:', buffer.byteLength, 'anonymizedXml size:', anonymizedXml.length);
       const blob = await window.DocxWriter.rebuildDocx(buffer, {
         'word/document.xml': { text: anonymizedXml }
       });
+      console.log('[rebuild] rebuildDocx completed, blob size:', blob.size, 'blob type:', blob.type);
       await setProgress(progressBar, 100);
       applyResult(file, blob, stats);
       messageEl.textContent = 'Ready — download your anonymized copy.';
     } catch (err) {
-      console.error(err);
+      console.error('[main] Caught error:', err);
       messageEl.innerHTML = '<span class="error">Error:</span> ' + (err?.message || String(err));
     } finally {
       setTimeout(() => resetProgress(progressWrap, progressBar), 600);
@@ -155,11 +161,14 @@
   }
 
   function anonymizeXml(xmlString) {
+    console.log('[anonymizeXml] Starting with xmlString length:', xmlString.length);
     const parser = new DOMParser();
     const doc = parser.parseFromString(xmlString, 'application/xml');
     const textNodes = Array.from(doc.getElementsByTagName('w:t'));
+    console.log('[anonymizeXml] Found', textNodes.length, 'text nodes');
     const stats = { words: 0, nodes: 0 };
-    for (const node of textNodes) {
+    for (let i = 0; i < textNodes.length; i++) {
+      const node = textNodes[i];
       const original = node.textContent || '';
       const { text, replacements } = anonymizeText(original);
       if (replacements > 0) {
@@ -167,18 +176,27 @@
         stats.words += replacements;
       }
       stats.nodes += 1;
+      if (i % 100 === 0) {
+        console.log('[anonymizeXml] Processed', i, '/', textNodes.length, 'nodes');
+      }
     }
     const serializer = new XMLSerializer();
-    return { anonymizedXml: serializer.serializeToString(doc), stats };
+    const result = serializer.serializeToString(doc);
+    console.log('[anonymizeXml] Completed. Stats:', stats, 'result length:', result.length);
+    return { anonymizedXml: result, stats };
   }
 
   function anonymizeText(value) {
+    const originalLength = value.length;
     let replacements = 0;
     const text = value.replace(wordRegex, (match) => {
       replacements++;
       const lorem = getLoremWord(match.length);
       return applyCase(match, lorem);
     });
+    if (replacements > 0) {
+      console.log('[anonymizeText] Replaced', replacements, 'words in text of length', originalLength);
+    }
     return { text, replacements };
   }
 

@@ -159,6 +159,7 @@
       pos += 46 + nameLen + extraLen + commentLen;
     }
 
+    console.log('[parseZipEntries] Completed, found', entries.length, 'entries');
     return { entries, commentBytes };
   }
 
@@ -167,36 +168,67 @@
   }
 
   async function compressionStream(deflateMode, data) {
+    console.log('[compressionStream] Starting with deflateMode:', deflateMode, 'data size:', data.length);
     if (typeof CompressionStream !== 'function') {
       throw new Error('CompressionStream API is required to rebuild DOCX archives.');
     }
+    console.log('[compressionStream] CompressionStream API available');
     const stream = new CompressionStream(deflateMode);
-    const writer = stream.writable.getWriter();
-    writer.write(data);
-    await writer.close();
-    const reader = stream.readable.getReader();
+    console.log('[compressionStream] CompressionStream created');
+
+    // Create a readable stream from the data
+    const dataStream = new ReadableStream({
+      start(controller) {
+        controller.enqueue(data);
+        controller.close();
+      }
+    });
+
+    console.log('[compressionStream] Data stream created');
+
+    // Pipe the data through the compression stream
+    const compressedStream = dataStream.pipeThrough(stream);
+    console.log('[compressionStream] Stream piped');
+
+    // Read all chunks from the compressed stream
+    const reader = compressedStream.getReader();
+    console.log('[compressionStream] Reader obtained');
     const chunks = [];
     let total = 0;
+    let readCount = 0;
+
     while (true) {
+      console.log('[compressionStream] Reader loop iteration', readCount);
       const { done, value } = await reader.read();
+      console.log('[compressionStream] Reader read result - done:', done, 'value:', value?.length);
       if (done) break;
       chunks.push(value);
       total += value.length;
+      readCount++;
     }
+
+    console.log('[compressionStream] Read loop completed, total chunks:', chunks.length, 'total size:', total);
     const out = new Uint8Array(total);
     let offset = 0;
     for (const chunk of chunks) {
       out.set(chunk, offset);
       offset += chunk.length;
     }
+    console.log('[compressionStream] Compression completed, output size:', out.length);
     return out;
   }
 
   async function deflateRaw(data) {
+    console.log('[deflateRaw] Starting compression, data size:', data.length);
     try {
-      return await compressionStream('deflate-raw', data);
+      const result = await compressionStream('deflate-raw', data);
+      console.log('[deflateRaw] deflate-raw compression successful, result size:', result.length);
+      return result;
     } catch (err) {
-      return await compressionStream('deflate', data);
+      console.log('[deflateRaw] deflate-raw failed, trying deflate:', err);
+      const result = await compressionStream('deflate', data);
+      console.log('[deflateRaw] deflate compression successful, result size:', result.length);
+      return result;
     }
   }
 
@@ -223,7 +255,9 @@
   }
 
   async function preparePayload(spec) {
+    console.log('[preparePayload] Starting with spec:', spec);
     const rawBytes = await resolveOverrideData(spec);
+    console.log('[preparePayload] Resolved rawBytes, length:', rawBytes.length);
     let compression = 8;
     if (spec.compression === 0 || spec.compression === 'store' || spec.store === true || spec.compress === false) {
       compression = 0;
@@ -235,14 +269,20 @@
 
     let compressedBytes = rawBytes;
     if (compression === 8) {
+      console.log('[preparePayload] Compressing with deflate...');
       compressedBytes = await deflateRaw(rawBytes);
+      console.log('[preparePayload] Compression complete, compressed size:', compressedBytes.length);
+    } else {
+      console.log('[preparePayload] Using store (no compression)');
     }
 
+    const crc = crc32(rawBytes);
+    console.log('[preparePayload] CRC32 calculated:', crc.toString(16));
     return {
       compression,
       compressedSize: compressedBytes.length,
       uncompressedSize: rawBytes.length,
-      crc32: crc32(rawBytes),
+      crc32: crc,
       data: compressedBytes,
     };
   }
@@ -296,8 +336,11 @@
   }
 
   async function applyOverride(descriptor, name, overrideValue, options) {
+    console.log('[applyOverride] Starting for:', name, 'descriptor exists:', !!descriptor);
     const spec = normalizeOverrideSpec(overrideValue);
+    console.log('[applyOverride] Spec normalized:', spec);
     const payload = await preparePayload(spec);
+    console.log('[applyOverride] Payload prepared, compression:', payload.compression, 'sizes:', payload.compressedSize, '/', payload.uncompressedSize);
     const target = descriptor
       ? { ...descriptor, name: descriptor.name, nameBytes: descriptor.nameBytes }
       : createBaseDescriptor(name, options);
@@ -329,6 +372,7 @@
         if (spec.modDate !== undefined) target.modDate = spec.modDate & 0xffff;
       }
     }
+    console.log('[applyOverride] Completed for:', name);
 
     return target;
   }
@@ -400,11 +444,16 @@
   }
 
   function buildZipArchive(entries, commentBytes) {
+    console.log('[buildZipArchive] Starting with', entries.length, 'entries');
     const fileParts = [];
     const centralParts = [];
     let offset = 0;
 
-    for (const entry of entries) {
+    for (let i = 0; i < entries.length; i++) {
+      const entry = entries[i];
+      if (i % 10 === 0) {
+        console.log('[buildZipArchive] Processing entry', i, '/', entries.length, '-', entry.name);
+      }
       const localHeader = buildLocalHeader(entry);
       fileParts.push(localHeader, entry.data);
       centralParts.push({ entry, offset });
@@ -440,35 +489,54 @@
   }
 
   async function rebuildDocx(arrayBuffer, overrides = {}, options = {}) {
+    console.log('[rebuildDocx] Starting with arrayBuffer size:', arrayBuffer.byteLength);
     if (!(arrayBuffer instanceof ArrayBuffer)) {
       throw new Error('rebuildDocx expects an ArrayBuffer as the first argument.');
     }
 
+    console.log('[rebuildDocx] Calling parseZipEntries...');
     const parsed = parseZipEntries(arrayBuffer);
+    console.log('[rebuildDocx] parseZipEntries completed, found', parsed.entries.length, 'entries');
+
     const overrideMap = normalizeOverrideMap(overrides);
+    console.log('[rebuildDocx] Override map has', overrideMap.size, 'entries');
     const entries = [];
 
-    for (const descriptor of parsed.entries) {
+    console.log('[rebuildDocx] Processing existing entries...');
+    for (let i = 0; i < parsed.entries.length; i++) {
+      const descriptor = parsed.entries[i];
+      if (i % 10 === 0) {
+        console.log('[rebuildDocx] Processing entry', i, '/', parsed.entries.length, '-', descriptor.name);
+      }
+
       const overrideValue = overrideMap.has(descriptor.name) ? overrideMap.get(descriptor.name) : undefined;
       if (overrideMap.has(descriptor.name)) {
         overrideMap.delete(descriptor.name);
       }
 
       if (overrideValue === null || overrideValue === false) {
+        console.log('[rebuildDocx] Skipping entry (null/false override):', descriptor.name);
         continue;
       }
 
       if (overrideValue !== undefined) {
+        console.log('[rebuildDocx] Applying override for:', descriptor.name);
         const updated = await applyOverride(descriptor, descriptor.name, overrideValue, options);
         entries.push(updated);
       } else {
+        console.log('[rebuildDocx] Cloning entry:', descriptor.name);
         const compressedData = cloneBytes(arrayBuffer, descriptor.dataStart, descriptor.compSize);
         entries.push(duplicateEntryDescriptor(descriptor, compressedData));
       }
     }
 
+    console.log('[rebuildDocx] Processing new override entries...');
     for (const [name, value] of overrideMap.entries()) {
-      if (value === null || value === false) continue;
+      if (value === null || value === false) {
+        console.log('[rebuildDocx] Skipping new entry (null/false):', name);
+        continue;
+      }
+      console.log('[rebuildDocx] Creating new entry:', name);
       const created = await applyOverride(null, name, value, options);
       entries.push(created);
     }
@@ -477,11 +545,16 @@
       ? toUint8(options.comment)
       : (options.keepOriginalComment !== false ? parsed.commentBytes : emptyUint8);
 
+    console.log('[rebuildDocx] Building ZIP archive with', entries.length, 'entries...');
     const zipBytes = buildZipArchive(entries, commentBytes);
+    console.log('[rebuildDocx] ZIP archive built, size:', zipBytes.length);
 
+    console.log('[rebuildDocx] Converting to final output format...');
     if (options.output === 'uint8array') return zipBytes;
     if (options.output === 'arraybuffer') return zipBytes.buffer;
-    return new Blob([zipBytes], { type: DOCX_MIME });
+    const blob = new Blob([zipBytes], { type: DOCX_MIME });
+    console.log('[rebuildDocx] Returning Blob, size:', blob.size);
+    return blob;
   }
 
   global.DocxWriter = {

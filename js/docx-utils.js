@@ -21,19 +21,23 @@
     if (!barEl) return;
     const clamped = Math.max(0, Math.min(100, value));
     barEl.style.width = `${clamped}%`;
+    console.log('[setProgress] Progress set to:', clamped);
     await new Promise((res) => setTimeout(res, 120));
   }
 
   function resetProgress(progressWrapper, barEl) {
     if (progressWrapper) progressWrapper.style.display = 'none';
     if (barEl) barEl.style.width = '0%';
+    console.log('[resetProgress] Progress reset');
   }
 
   function showProgress(progressWrapper) {
     if (progressWrapper) progressWrapper.style.display = 'block';
+    console.log('[showProgress] Progress shown');
   }
 
   function parseZip(arrayBuffer) {
+    console.log('[parseZip] Starting with arrayBuffer size:', arrayBuffer.byteLength);
     const view = new DataView(arrayBuffer);
     const len = arrayBuffer.byteLength;
     const eocdOffset = findEndOfCentralDirectory(view);
@@ -46,6 +50,7 @@
     const files = [];
     let pos = centralDirOffset;
     const end = centralDirOffset + centralDirSize;
+    console.log('[parseZip] Central directory offset:', centralDirOffset, 'size:', centralDirSize);
 
     while (pos + 46 <= end) {
       const sig = view.getUint32(pos, true);
@@ -77,6 +82,7 @@
       pos = fnameStart + fnameLen + extraLen + commentLen;
     }
 
+    console.log('[parseZip] Completed, found', files.length, 'files');
     return { files, rawArrayBuffer: arrayBuffer };
   }
 
@@ -89,7 +95,9 @@
     }
     const fnameLen = view.getUint16(offset + 26, true);
     const extraLen = view.getUint16(offset + 28, true);
-    return { dataStart: offset + 30 + fnameLen + extraLen };
+    const dataStart = offset + 30 + fnameLen + extraLen;
+    console.log('[parseLocalFileHeader] Parsed header at offset:', offset, 'dataStart:', dataStart);
+    return { dataStart };
   }
 
   function findEndOfCentralDirectory(view) {
@@ -98,15 +106,19 @@
     const start = Math.max(0, len - 22 - maxComment);
     for (let i = len - 22; i >= start; i--) {
       if (view.getUint32(i, true) === 0x06054b50) {
+        console.log('[findEndOfCentralDirectory] Found EOCD at offset:', i);
         return i;
       }
     }
+    console.log('[findEndOfCentralDirectory] EOCD not found');
     return -1;
   }
 
   async function getFileData(ab, entry) {
+    console.log('[getFileData] Reading entry:', entry.name, 'compMethod:', entry.compMethod, 'compSize:', entry.compSize);
     const arr = new Uint8Array(ab, entry.dataStart, entry.compSize);
     if (entry.compMethod === 0) {
+      console.log('[getFileData] Returning uncompressed data');
       return arr;
     }
     if (entry.compMethod === 8) {
@@ -114,35 +126,50 @@
         throw new Error('DecompressionStream not available in this browser.');
       }
       try {
+        console.log('[getFileData] Attempting deflate-raw decompression');
         const ds = new DecompressionStream('deflate-raw');
         const rs = new Response(new Blob([arr]).stream().pipeThrough(ds));
-        return new Uint8Array(await rs.arrayBuffer());
+        const result = new Uint8Array(await rs.arrayBuffer());
+        console.log('[getFileData] deflate-raw decompression successful, result size:', result.length);
+        return result;
       } catch (err) {
+        console.log('[getFileData] deflate-raw failed, trying deflate:', err);
         const ds = new DecompressionStream('deflate');
         const rs = new Response(new Blob([arr]).stream().pipeThrough(ds));
-        return new Uint8Array(await rs.arrayBuffer());
+        const result = new Uint8Array(await rs.arrayBuffer());
+        console.log('[getFileData] deflate decompression successful, result size:', result.length);
+        return result;
       }
     }
     throw new Error(`Unsupported compression method: ${entry.compMethod}`);
   }
 
   function findZipEntry(zip, name) {
-    return zip.files.find((f) => f.name === name) || null;
+    const found = zip.files.find((f) => f.name === name) || null;
+    console.log('[findZipEntry] Looking for:', name, 'found:', !!found);
+    return found;
   }
 
   function decodeText(uint8) {
-    return textDecoder.decode(uint8);
+    const result = textDecoder.decode(uint8);
+    console.log('[decodeText] Decoded', uint8.length, 'bytes to string of length', result.length);
+    return result;
   }
 
   function encodeText(str) {
-    return new TextEncoder().encode(str);
+    const result = new TextEncoder().encode(str);
+    console.log('[encodeText] Encoded string of length', str.length, 'to', result.length, 'bytes');
+    return result;
   }
 
   async function inflateXml(zip, entryName) {
+    console.log('[inflateXml] Inflating entry:', entryName);
     const entry = findZipEntry(zip, entryName);
     if (!entry) throw new Error(`Missing ZIP entry: ${entryName}`);
     const bytes = await getFileData(zip.rawArrayBuffer, entry);
-    return decodeText(bytes);
+    const result = decodeText(bytes);
+    console.log('[inflateXml] Completed, result length:', result.length);
+    return result;
   }
 
   window.DocxUtils = {
