@@ -265,35 +265,17 @@ function calculateTextStats(text) {
 
 function buildQuestionFilter(segments, filterDiv) {
   if (!filterDiv) return null;
-  filterDiv.innerHTML = '';
-  const uniqueQuestions = new Map();
-  segments.forEach(seg => {
-    if (seg.questionNum !== null && seg.questionText) {
-      uniqueQuestions.set(seg.questionNum, seg.questionText);
-    }
-  });
+  const uniqueQuestions = new Map(segments.filter(s => s.questionNum && s.questionText).map(s => [s.questionNum, s.questionText]));
 
-  if (uniqueQuestions.size === 0) {
+  if (!uniqueQuestions.size) {
     filterDiv.style.display = 'none';
     return null;
   }
 
   filterDiv.style.display = 'block';
-  uniqueQuestions.forEach((text, num) => {
-    const div = document.createElement('div');
-    div.style.marginBottom = '4px';
-    const cb = document.createElement('input');
-    cb.type = 'checkbox';
-    cb.checked = true;
-    cb.dataset.questionNum = String(num);
-    const label = document.createElement('label');
-    label.style.marginLeft = '4px';
-    label.style.cursor = 'pointer';
-    label.appendChild(document.createTextNode(`Q${num}: ${truncate(text, 50)}`));
-    div.appendChild(cb);
-    div.appendChild(label);
-    filterDiv.appendChild(div);
-  });
+  filterDiv.innerHTML = Array.from(uniqueQuestions, ([num, text]) =>
+    `<div style="margin-bottom:4px"><input type="checkbox" checked data-question-num="${num}"><label style="margin-left:4px;cursor:pointer">Q${num}: ${truncate(text, 50)}</label></div>`
+  ).join('');
 
   return filterDiv.querySelectorAll('input[type="checkbox"]');
 }
@@ -316,39 +298,17 @@ function calcStats(segments) {
   return combos;
 }
 
-function updateHeaders(combos, headerRow) {
+function buildTableWithData(segments) {
+  const combos = calcStats(segments);
   const totals = combos.reduce((acc, c) => ({ entries: acc.entries + c.entries, words: acc.words + c.words, chars: acc.chars + c.chars }), { entries: 0, words: 0, chars: 0 });
-  combos.forEach((c, idx) => {
-    const th = headerRow.children[2 + idx];
+
+  const table = document.createElement('table');
+  table.innerHTML = `<thead><tr><th>Question</th><th>Paragraph</th>${combos.map(c => {
     const ePct = Math.round((c.entries / totals.entries) * 100) || 0;
     const wPct = Math.round((c.words / totals.words) * 100) || 0;
     const cPct = Math.round((c.chars / totals.chars) * 100) || 0;
-    th.title = `Percentages: entries ${ePct}%, words ${wPct}%, chars ${cPct}%`;
-    th.querySelector('.combo-bar').style.height = `${wPct}%`;
-    th.querySelector('.combo-text').textContent = `${c.entries} entries (${ePct}%)\n${c.words} words (${wPct}%)\n${c.chars} chars (${cPct}%)`;
-  });
-}
-
-function buildTableWithData(segments) {
-  const combos = calcStats(segments);
-
-  const thead = document.createElement('thead');
-  const headerRow = document.createElement('tr');
-  headerRow.innerHTML = '<th>Question</th><th>Paragraph</th>';
-
-  combos.forEach(c => {
-    const th = document.createElement('th');
-    const bar = document.createElement('div');
-    bar.className = 'combo-bar';
-    bar.style.backgroundColor = c.bg || '#ffffff';
-    const txt = document.createElement('div');
-    txt.className = 'combo-text';
-    th.appendChild(bar);
-    th.appendChild(txt);
-    headerRow.appendChild(th);
-  });
-  thead.appendChild(headerRow);
-  updateHeaders(combos, headerRow);
+    return `<th title="Percentages: entries ${ePct}%, words ${wPct}%, chars ${cPct}%"><div class="combo-bar" style="background-color:${c.bg || '#ffffff'};height:${wPct}%"></div><div class="combo-text">${c.entries} entries (${ePct}%)\n${c.words} words (${wPct}%)\n${c.chars} chars (${cPct}%)</div></th>`;
+  }).join('')}</tr></thead><tbody></tbody>`;
 
   const paraMap = new Map();
   segments.forEach(seg => {
@@ -356,28 +316,28 @@ function buildTableWithData(segments) {
     paraMap.get(seg.paragraph).push(seg);
   });
 
-  const tbody = document.createElement('tbody');
+  const tbody = table.querySelector('tbody');
+  const headerRow = table.querySelector('thead tr');
+
   paraMap.forEach((segs, para) => {
     if (!segs[0].questionNum) return;
     segs.forEach((seg, i) => {
-      const row = document.createElement('tr');
+      const row = tbody.insertRow();
       row.dataset.questionNum = String(seg.questionNum || '');
       row._seg = seg;
 
       if (i === 0) {
-        const tdQ = document.createElement('td');
+        const tdQ = row.insertCell();
         if (seg.questionNum) {
           tdQ.textContent = seg.questionNum;
           tdQ.title = seg.questionText || '';
         }
         if (segs.length > 1) tdQ.rowSpan = segs.length;
-        row.appendChild(tdQ);
 
-        const tdP = document.createElement('td');
+        const tdP = row.insertCell();
         tdP.className = 'paragraph-cell-wrapper';
         tdP.textContent = para || '(empty paragraph)';
         if (segs.length > 1) tdP.rowSpan = segs.length;
-        row.appendChild(tdP);
 
         if (i === segs.length - 1) {
           tdQ.style.borderBottom = '2px solid #ddd';
@@ -386,72 +346,57 @@ function buildTableWithData(segments) {
       }
 
       combos.forEach(c => {
-        const td = document.createElement('td');
+        const td = row.insertCell();
         if (seg.key === c.key) {
-          const span = document.createElement('span');
-          span.textContent = seg.text;
           const fg = wordColorToCSS(seg.foreground);
-          if (fg) span.style.color = fg;
           const bg = wordColorToCSS(seg.background);
-          if (bg) {
-            span.className = 'colored-text';
-            span.style.backgroundColor = bg;
-          }
-          td.appendChild(span);
+          td.innerHTML = `<span${fg ? ` style="color:${fg}"` : ''}${bg ? ` class="colored-text" style="${fg ? `color:${fg};` : ''}background-color:${bg}"` : ''}>${seg.text}</span>`;
         }
-        row.appendChild(td);
       });
 
       if (i === segs.length - 1) row.className = 'group-end';
-      tbody.appendChild(row);
     });
   });
 
-  return { thead, tbody, headerRow };
+  return { table, headerRow };
 }
 
 function renderSegments(container, title, segments) {
-  container.innerHTML = '';
-  const heading = document.createElement('h4');
-  heading.textContent = title;
-  container.appendChild(heading);
-
-  if (!segments || !segments.length) {
-    const note = document.createElement('p');
-    note.className = 'muted small';
-    note.textContent = 'No colored text segments detected.';
-    container.appendChild(note);
+  if (!segments?.length) {
+    container.innerHTML = `<h4>${title}</h4><p class="muted small">No colored text segments detected.</p>`;
     return;
   }
 
   const filterDiv = document.getElementById('question-filter');
   const checkboxes = buildQuestionFilter(segments, filterDiv);
+  const { table, headerRow } = buildTableWithData(segments);
 
-  const { thead, tbody, headerRow } = buildTableWithData(segments);
-
-  const table = document.createElement('table');
-  table.appendChild(thead);
-  table.appendChild(tbody);
-
-  const tableContainer = document.createElement('div');
-  tableContainer.className = 'table-container';
-  tableContainer.appendChild(table);
-  container.appendChild(tableContainer);
+  container.innerHTML = `<h4>${title}</h4><div class="table-container"></div>`;
+  container.querySelector('.table-container').appendChild(table);
 
   if (checkboxes) {
     filterDiv.addEventListener('change', () => {
-      const checkedQs = new Set();
-      checkboxes.forEach(cb => { if (cb.checked) checkedQs.add(cb.dataset.questionNum); });
-
+      const checkedQs = new Set(Array.from(checkboxes).filter(cb => cb.checked).map(cb => cb.dataset.questionNum));
       const visibleSegs = [];
-      Array.from(tbody.rows).forEach(row => {
-        const visible = checkedQs.size === 0 || checkedQs.has(row.dataset.questionNum);
+
+      Array.from(table.tBodies[0].rows).forEach(row => {
+        const visible = !checkedQs.size || checkedQs.has(row.dataset.questionNum);
         row.style.display = visible ? '' : 'none';
         if (visible && row._seg) visibleSegs.push(row._seg);
       });
 
       const combos = calcStats(visibleSegs);
-      updateHeaders(combos, headerRow);
+      const totals = combos.reduce((acc, c) => ({ entries: acc.entries + c.entries, words: acc.words + c.words, chars: acc.chars + c.chars }), { entries: 0, words: 0, chars: 0 });
+
+      combos.forEach((c, idx) => {
+        const th = headerRow.children[2 + idx];
+        const ePct = Math.round((c.entries / totals.entries) * 100) || 0;
+        const wPct = Math.round((c.words / totals.words) * 100) || 0;
+        const cPct = Math.round((c.chars / totals.chars) * 100) || 0;
+        th.title = `Percentages: entries ${ePct}%, words ${wPct}%, chars ${cPct}%`;
+        th.querySelector('.combo-bar').style.height = `${wPct}%`;
+        th.querySelector('.combo-text').textContent = `${c.entries} entries (${ePct}%)\n${c.words} words (${wPct}%)\n${c.chars} chars (${cPct}%)`;
+      });
     });
   }
 }
