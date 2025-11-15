@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>DOCX Loremizer — Offline Demo</title>
+<link rel="stylesheet" href="assets/styles.css" />
+<style>
+  .download-btn {
+    display: inline-block;
+    margin-top: 14px;
+    padding: 10px 18px;
+    border-radius: 8px;
+    background: #0b4bff;
+    color: #fff;
+    font-weight: 600;
+    text-decoration: none;
+    transition: opacity 0.2s ease;
+  }
+  .download-btn[aria-disabled="true"] {
+    opacity: 0.4;
+    pointer-events: none;
+  }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>DOCX Loremizer — Local anonymizer</h1>
+  <div class="muted">
+    Replace every word with a similarly sized lorem ipsum token while keeping all formatting, styles, and layout intact.
+    Everything runs in your browser.
+  </div>
+  <ol class="muted small" style="margin-top:12px;padding-left:18px">
+    <li>Select a <code>.docx</code> file so the app can read its XML content locally.</li>
+    <li>Watch the progress indicator while lorem ipsum replacements are generated.</li>
+    <li>Click the download button to save the anonymized copy to your machine.</li>
+  </ol>
+
+  <div style="margin-top:14px">
+    <input id="file" type="file" accept=".docx" />
+    <div id="message" class="muted small">No file selected</div>
+    <div id="progress" style="display:none"><i></i></div>
+  </div>
+
+  <div id="result" style="margin-top:18px;display:none">
+    <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+      <span class="badge" id="filename">?</span>
+      <div class="muted small" id="filesize"></div>
+    </div>
+    <div id="stats" style="margin-top:12px" class="muted small"></div>
+    <a id="download-link" class="download-btn" aria-disabled="true" download>Download anonymized DOCX</a>
+  </div>
+
+  <p style="margin-top:16px" class="muted small">
+    Tip: Works best in Chromium-based browsers that ship the CompressionStream and DecompressionStream APIs.
+  </p>
+</div>
+
+<script src="js/docx-utils.js"></script>
+<script src="js/docx-writer.js"></script>
+<script>
+(function () {
+  const fileInput = document.getElementById('file');
+  const messageEl = document.getElementById('message');
+  const progressWrap = document.getElementById('progress');
+  const progressBar = progressWrap.querySelector('i');
+  const resultSection = document.getElementById('result');
+  const filenameBadge = document.getElementById('filename');
+  const filesizeEl = document.getElementById('filesize');
+  const statsEl = document.getElementById('stats');
+  const downloadLink = document.getElementById('download-link');
+
+  const {
+    humanBytes,
+    parseZip,
+    inflateXml,
+    setProgress,
+    resetProgress,
+    showProgress
+  } = window.DocxUtils || {};
+
+  const loremWords = [
+    'lorem','ipsum','dolor','sit','amet','consectetur','adipiscing','elit','curabitur','sociosqu','ornare','velit',
+    'lobortis','nascetur','ridiculus','mus','integer','faucibus','sodales','pellentesque','habitant','senectus','netus',
+    'malesuada','sagittis','pulvinar','ultricies','magna','aliquam','pharetra','convallis','tincidunt','ullamcorper',
+    'tristique','lectus','varius','feugiat','maecenas','porta','placerat','vivamus','hendrerit','finibus','dapibus',
+    'sollicitudin','tempus','conubia','fringilla','lacinia','proin','justo','dignissim','taciti','primis','elementum',
+    'habitasse','imperdiet','nullam','turpis','morbi','suscipit','mauris','euismod','laoreet','rhoncus','gravida',
+    'fermentum','accumsan','commodo','suspendisse','auctor','bibendum','dis','arcu','posuere','blandit','erat',
+    'metus','maximus','vehicula','aptent','auctoris','praesent','sapien','nibh','ligula','ullamcorper','molestie',
+    'efficitur','egestas','pretium','pharetram','facilisi','integerum','torquent','per','nostra','penatibus'
+  ];
+  const lengthBuckets = buildLengthBuckets(loremWords);
+  const wordRegex = /[\p{L}]+/gu;
+  let currentObjectUrl = null;
+
+  fileInput.addEventListener('change', async (event) => {
+    const file = event.target.files && event.target.files[0];
+    if (!file) return;
+    resetState();
+    filenameBadge.textContent = file.name;
+    filesizeEl.textContent = humanBytes(file.size);
+    messageEl.textContent = 'Reading file...';
+    showProgress(progressWrap);
+    await setProgress(progressBar, 15);
+    try {
+      const buffer = await file.arrayBuffer();
+      await setProgress(progressBar, 30);
+      messageEl.textContent = 'Parsing DOCX container...';
+      const zip = parseZip(buffer);
+      await setProgress(progressBar, 45);
+      messageEl.textContent = 'Inflating word/document.xml...';
+      const docXml = await inflateXml(zip, 'word/document.xml');
+      await setProgress(progressBar, 60);
+      messageEl.textContent = 'Generating lorem replacements...';
+      const { anonymizedXml, stats } = anonymizeXml(docXml);
+      await setProgress(progressBar, 80);
+      messageEl.textContent = 'Rebuilding DOCX archive...';
+      const blob = await window.DocxWriter.rebuildDocx(buffer, {
+        'word/document.xml': { text: anonymizedXml }
+      });
+      await setProgress(progressBar, 100);
+      applyResult(file, blob, stats);
+      messageEl.textContent = 'Ready — download your anonymized copy.';
+    } catch (err) {
+      console.error(err);
+      messageEl.innerHTML = '<span class="error">Error:</span> ' + (err?.message || String(err));
+    } finally {
+      setTimeout(() => resetProgress(progressWrap, progressBar), 600);
+    }
+  });
+
+  function resetState() {
+    resultSection.style.display = 'none';
+    statsEl.textContent = '';
+    downloadLink.setAttribute('aria-disabled', 'true');
+    downloadLink.removeAttribute('href');
+    revokeUrl();
+  }
+
+  function applyResult(file, blob, stats) {
+    resultSection.style.display = 'block';
+    statsEl.textContent = `${formatNumber(stats.words)} words anonymized across ${formatNumber(stats.nodes)} text nodes.`;
+    currentObjectUrl = URL.createObjectURL(blob);
+    downloadLink.href = currentObjectUrl;
+    downloadLink.download = buildOutputName(file.name);
+    downloadLink.setAttribute('aria-disabled', 'false');
+  }
+
+  function revokeUrl() {
+    if (currentObjectUrl) {
+      URL.revokeObjectURL(currentObjectUrl);
+      currentObjectUrl = null;
+    }
+  }
+
+  function anonymizeXml(xmlString) {
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(xmlString, 'application/xml');
+    const textNodes = Array.from(doc.getElementsByTagName('w:t'));
+    const stats = { words: 0, nodes: 0 };
+    for (const node of textNodes) {
+      const original = node.textContent || '';
+      const { text, replacements } = anonymizeText(original);
+      if (replacements > 0) {
+        node.textContent = text;
+        stats.words += replacements;
+      }
+      stats.nodes += 1;
+    }
+    const serializer = new XMLSerializer();
+    return { anonymizedXml: serializer.serializeToString(doc), stats };
+  }
+
+  function anonymizeText(value) {
+    let replacements = 0;
+    const text = value.replace(wordRegex, (match) => {
+      replacements++;
+      const lorem = getLoremWord(match.length);
+      return applyCase(match, lorem);
+    });
+    return { text, replacements };
+  }
+
+  function buildLengthBuckets(words) {
+    const buckets = new Map();
+    for (const word of words) {
+      const len = word.length;
+      if (!buckets.has(len)) buckets.set(len, []);
+      buckets.get(len).push(word);
+    }
+    return buckets;
+  }
+
+  function getLoremWord(targetLength) {
+    if (lengthBuckets.has(targetLength)) {
+      return randomChoice(lengthBuckets.get(targetLength));
+    }
+    for (let delta = 1; delta < 10; delta++) {
+      if (lengthBuckets.has(targetLength + delta)) {
+        return randomChoice(lengthBuckets.get(targetLength + delta));
+      }
+      if (targetLength - delta > 0 && lengthBuckets.has(targetLength - delta)) {
+        return randomChoice(lengthBuckets.get(targetLength - delta));
+      }
+    }
+    return randomChoice(loremWords);
+  }
+
+  function randomChoice(arr) {
+    return arr[Math.floor(Math.random() * arr.length)];
+  }
+
+  function applyCase(source, word) {
+    const lower = source.toLowerCase();
+    const upper = source.toUpperCase();
+    const isAllUpper = source === upper && source !== lower;
+    const isAllLower = source === lower && source !== upper;
+    const isTitle = source[0] === source[0].toUpperCase() && source.slice(1) === source.slice(1).toLowerCase();
+    if (isAllUpper) return word.toUpperCase();
+    if (isAllLower) return word.toLowerCase();
+    if (isTitle) return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
+    return word;
+  }
+
+  function buildOutputName(originalName) {
+    const safe = originalName.replace(/[^a-zA-Z0-9._-]/g, '_');
+    if (/\.docx$/i.test(safe)) {
+      return safe.replace(/\.docx$/i, '') + '-loremized.docx';
+    }
+    return safe + '-loremized.docx';
+  }
+
+  function formatNumber(num) {
+    return num.toLocaleString('en-US');
+  }
+})();
+</script>
+</body>
+</html>

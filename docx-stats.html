@@ -4,21 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
 <title>DOCX Quick Stats — Offline Demo</title>
-<style>
-  body{font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial;line-height:1.45;margin:20px;background:#f6f7fb;color:#0b1220}
-  .card{background:white;border-radius:12px;padding:18px;box-shadow:0 6px 18px rgba(11,18,32,0.06);max-width:920px;margin:auto}
-  h1{margin:0 0 10px;font-size:20px}
-  input[type=file]{display:block;margin:8px 0 16px}
-  .muted{color:#64748b;font-size:13px}
-  .badge{display:inline-block;padding:6px 10px;border-radius:999px;background:#eef2ff;color:#0b4bff;margin-right:8px;font-weight:600}
-  .warning{color:#7a2b00;background:#fff3cd;padding:8px;border-radius:6px}
-  .ok{color:green;font-weight:700}
-  .error{color:#c92a2a;font-weight:700}
-  .inline{display:inline-block}
-  #progress{height:8px;background:#e6eef8;border-radius:20px;overflow:hidden;margin-top:8px}
-  #progress > i{display:block;background:#0b4bff;height:100%;width:0%}
-  .small{font-size:13px;color:#334155}
-</style>
+<link rel="stylesheet" href="assets/styles.css" />
 </head>
 <body>
 <div class="card">
@@ -46,7 +32,9 @@
   </p>
 </div>
 
+<script src="js/docx-utils.js"></script>
 <script>
+(() => {
 /*
   Approach:
    - Read uploaded .docx as ArrayBuffer.
@@ -66,6 +54,15 @@ const filesizeEl = document.getElementById('filesize');
 const highlightedSegmentsDiv = document.getElementById('highlighted-segments');
 const coloredSegmentsDiv = document.getElementById('colored-segments');
 
+const {
+  humanBytes,
+  parseZip,
+  getFileData,
+  setProgress: updateProgress,
+  resetProgress,
+  showProgress
+} = window.DocxUtils;
+
 fileInput.addEventListener('change', async (e) => {
   const f = e.target.files && e.target.files[0];
   if (!f) return;
@@ -73,49 +70,49 @@ fileInput.addEventListener('change', async (e) => {
   filenameBadge.textContent = f.name;
   filesizeEl.textContent = humanBytes(f.size);
   message.textContent = 'Reading file...';
-  progress.style.display = 'block';
-  await setProgress(20);
+  showProgress(progress);
+  await updateProgress(progbar, 20);
 
   try {
     const ab = await f.arrayBuffer();
-    await setProgress(35);
+    await updateProgress(progbar, 35);
     message.textContent = 'Parsing ZIP...';
     const zip = parseZip(ab);
-    await setProgress(50);
+    await updateProgress(progbar, 50);
 
     // find document.xml entry
     const docEntry = zip.files.find(f => f.name === 'word/document.xml');
     if (!docEntry) {
       message.textContent = 'Could not find word/document.xml inside .docx — not a valid docx?';
-      progress.style.display = 'none';
+      resetProgress(progress, progbar);
       return;
     }
 
     // inflate or get raw data
     message.textContent = 'Inflating document.xml...';
     const docBytes = await getFileData(ab, docEntry);
-    await setProgress(70);
+    await updateProgress(progbar, 70);
 
     const decoder = new TextDecoder('utf-8');
     const docXml = decoder.decode(docBytes);
-    await setProgress(80);
+    await updateProgress(progbar, 80);
 
     message.textContent = 'Analyzing document...';
     const parser = new DOMParser();
     const doc = parser.parseFromString(docXml, 'application/xml');
     const { highlightSegments, colorSegments } = findFormattedSegments(doc);
-    await setProgress(95);
+    await updateProgress(progbar, 95);
 
     resultDiv.style.display = 'block';
     renderSegments(highlightedSegmentsDiv, 'Highlighted text segments', highlightSegments, 'Highlight color');
     renderSegments(coloredSegmentsDiv, 'Custom text color segments', colorSegments, 'Text color');
     message.textContent = 'Done.';
-    await setProgress(100);
+    await updateProgress(progbar, 100);
   } catch (err) {
     console.error(err);
     message.innerHTML = '<span class="error">Error:</span> ' + (err && err.message ? err.message : String(err));
   } finally {
-    setTimeout(()=>{ progress.style.display='none'; progbar.style.width='0%' }, 600);
+    setTimeout(()=> resetProgress(progress, progbar), 600);
   }
 });
 
@@ -124,120 +121,9 @@ function resetUI(){
   highlightedSegmentsDiv.innerHTML='';
   coloredSegmentsDiv.innerHTML='';
   message.textContent='No file selected';
+  resetProgress(progress, progbar);
 }
 
-function humanBytes(n){
-  const units=['B','KB','MB','GB'];
-  let i=0;
-  let v=n;
-  while(v>=1024 && i<units.length-1){ v/=1024; i++}
-  return v.toFixed( (i===0)?0:2 ) + ' ' + units[i];
-}
-
-// Tiny ZIP parser to list files and local headers (reads local file headers sequentially).
-// Not a full ZIP implementation but enough to find entries and locate their compressed data.
-function parseZip(arrayBuffer){
-  const view = new DataView(arrayBuffer);
-  const len = arrayBuffer.byteLength;
-  const eocdOffset = findEndOfCentralDirectory(view);
-  if (eocdOffset < 0){
-    throw new Error('Could not locate ZIP Central Directory (missing EOCD).');
-  }
-  const centralDirSize = view.getUint32(eocdOffset + 12, true);
-  const centralDirOffset = view.getUint32(eocdOffset + 16, true);
-  const files = [];
-  let pos = centralDirOffset;
-  const end = centralDirOffset + centralDirSize;
-  while (pos + 46 <= end){
-    const sig = view.getUint32(pos, true);
-    if (sig !== 0x02014b50) break;
-    const flags = view.getUint16(pos + 8, true);
-    const compMethod = view.getUint16(pos + 10, true);
-    const compSize = view.getUint32(pos + 20, true);
-    const uncompSize = view.getUint32(pos + 24, true);
-    const fnameLen = view.getUint16(pos + 28, true);
-    const extraLen = view.getUint16(pos + 30, true);
-    const commentLen = view.getUint16(pos + 32, true);
-    const localHeaderOffset = view.getUint32(pos + 42, true);
-    const fnameStart = pos + 46;
-    if (fnameStart + fnameLen > len) break;
-    const fnameBytes = new Uint8Array(arrayBuffer, fnameStart, fnameLen);
-    const fname = new TextDecoder().decode(fnameBytes);
-    const localHeader = parseLocalFileHeader(view, arrayBuffer, localHeaderOffset);
-    files.push({
-      name: fname,
-      compMethod,
-      compSize,
-      uncompSize,
-      dataStart: localHeader.dataStart,
-      dataEnd: localHeader.dataStart + compSize,
-      crc32: view.getUint32(pos + 16, true),
-      flags,
-      localHeaderOffset
-    });
-    pos = fnameStart + fnameLen + extraLen + commentLen;
-  }
-  return { files, rawArrayBuffer: arrayBuffer };
-}
-
-function parseLocalFileHeader(view, arrayBuffer, offset){
-  if (offset + 30 > arrayBuffer.byteLength){
-    throw new Error('Local file header outside buffer bounds.');
-  }
-  if (view.getUint32(offset, true) !== 0x04034b50){
-    throw new Error('Invalid local file header signature at offset ' + offset);
-  }
-  const fnameLen = view.getUint16(offset + 26, true);
-  const extraLen = view.getUint16(offset + 28, true);
-  return { dataStart: offset + 30 + fnameLen + extraLen };
-}
-
-function findEndOfCentralDirectory(view){
-  const len = view.byteLength;
-  const maxComment = 0xffff;
-  const start = Math.max(0, len - 22 - maxComment);
-  for (let i = len - 22; i >= start; i--){
-    if (view.getUint32(i, true) === 0x06054b50){
-      return i;
-    }
-  }
-  return -1;
-}
-
-// Get raw file bytes (inflated if needed)
-async function getFileData(ab, entry){
-  const arr = new Uint8Array(ab, entry.dataStart, entry.compSize);
-  if (entry.compMethod === 0){ // stored
-    return arr;
-  } else if (entry.compMethod === 8){ // deflate
-    if (typeof DecompressionStream === 'function'){
-      // Use 'deflate-raw' since ZIP uses raw deflate
-      try {
-        const ds = new DecompressionStream('deflate-raw');
-        const rs = new Response(
-          new Blob([arr]).stream().pipeThrough(ds)
-        );
-        const data = new Uint8Array(await rs.arrayBuffer());
-        return data;
-      } catch (e){
-        // Some browsers may need 'deflate' instead of 'deflate-raw'
-        try {
-          const ds2 = new DecompressionStream('deflate');
-          const rs2 = new Response(
-            new Blob([arr]).stream().pipeThrough(ds2)
-          );
-          return new Uint8Array(await rs2.arrayBuffer());
-        } catch (ee){
-          throw new Error('Decompression failed (DecompressionStream attempt failed). Your browser may not support the needed API.');
-        }
-      }
-    } else {
-      throw new Error('DecompressionStream not available in this browser. Try Chrome or Edge, or request a version that embeds a JS decompressor.');
-    }
-  } else {
-    throw new Error('Unsupported compression method: ' + entry.compMethod);
-  }
-}
 
 function renderSegments(container, title, segments, label){
   container.innerHTML = '';
@@ -365,12 +251,8 @@ function findFormattedSegments(doc){
   };
 }
 
-function setProgress(p){
-  return new Promise(res=>{
-    progbar.style.width = Math.max(0,Math.min(100,p)) + '%';
-    setTimeout(res, 120);
-  });
-}
+
+})();
 </script>
 </body>
 </html>
