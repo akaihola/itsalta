@@ -5,6 +5,61 @@
 <meta name="viewport" content="width=device-width,initial-scale=1" />
 <title>DOCX Quick Stats — Offline Demo</title>
 <link rel="stylesheet" href="assets/styles.css" />
+<style>
+  /* Make card fill page horizontally */
+  .card {
+    max-width: none !important;
+    margin: 0 !important;
+    border-radius: 0 !important;
+    width: 100% !important;
+    box-sizing: border-box;
+  }
+
+  body {
+    margin: 0 !important;
+  }
+
+  /* Table scrolling container */
+  .table-container {
+    overflow-x: auto;
+    overflow-y: visible;
+    margin-top: 12px;
+    border: 1px solid #ddd;
+  }
+
+  /* Table styles for horizontal scrolling */
+  table {
+    width: auto !important;
+    min-width: 100%;
+    font-size: 11px;
+    table-layout: auto;
+  }
+
+  /* Lock first column */
+  th:first-child,
+  td:first-child {
+    position: sticky;
+    left: 0;
+    background: white;
+    z-index: 1;
+    border-right: 2px solid #ddd !important;
+  }
+
+  th:first-child {
+    background-color: #f5f5f5;
+  }
+
+  th {
+    white-space: nowrap;
+    font-size: 11px;
+    padding: 4px 6px !important;
+  }
+
+  td {
+    padding: 4px 6px !important;
+    vertical-align: top;
+  }
+</style>
 </head>
 <body>
 <div class="card">
@@ -194,11 +249,15 @@ function renderSegments(container, title, segments){
     paragraphMap.get(seg.paragraph).push(seg);
   });
 
+  // Create table container for horizontal scrolling
+  const tableContainer = document.createElement('div');
+  tableContainer.className = 'table-container';
+
   // Create table
   const table = document.createElement('table');
-  table.style.width = '100%';
   table.style.borderCollapse = 'collapse';
-  table.style.marginTop = '12px';
+  table.style.width = 'auto';
+  table.style.minWidth = '100%';
 
   // Create header row
   const thead = document.createElement('thead');
@@ -208,10 +267,12 @@ function renderSegments(container, title, segments){
   const th1 = document.createElement('th');
   th1.textContent = 'Paragraph';
   th1.style.border = '1px solid #ddd';
-  th1.style.padding = '8px';
+  th1.style.padding = '4px 6px';
   th1.style.backgroundColor = '#f5f5f5';
   th1.style.textAlign = 'left';
   th1.style.fontWeight = 'bold';
+  th1.style.fontSize = '11px';
+  th1.style.whiteSpace = 'nowrap';
   headerRow.appendChild(th1);
 
   // Color combination column headers
@@ -222,11 +283,12 @@ function renderSegments(container, title, segments){
     if (combo.background) parts.push(`BG: ${combo.background}`);
     th.textContent = parts.join(' / ');
     th.style.border = '1px solid #ddd';
-    th.style.padding = '8px';
+    th.style.padding = '4px 6px';
     th.style.backgroundColor = '#f5f5f5';
     th.style.textAlign = 'left';
     th.style.fontWeight = 'bold';
-    th.style.fontSize = '0.9em';
+    th.style.fontSize = '11px';
+    th.style.whiteSpace = 'nowrap';
     headerRow.appendChild(th);
   });
 
@@ -242,15 +304,19 @@ function renderSegments(container, title, segments){
     const td1 = document.createElement('td');
     td1.textContent = paragraph || '(empty paragraph)';
     td1.style.border = '1px solid #ddd';
-    td1.style.padding = '8px';
+    td1.style.padding = '4px 6px';
     td1.style.verticalAlign = 'top';
+    td1.style.maxWidth = '300px';
+    td1.style.overflow = 'hidden';
+    td1.style.textOverflow = 'ellipsis';
+    td1.style.whiteSpace = 'nowrap';
     row.appendChild(td1);
 
     // Color combination cells
     colorCombos.forEach(combo => {
       const td = document.createElement('td');
       td.style.border = '1px solid #ddd';
-      td.style.padding = '8px';
+      td.style.padding = '4px 6px';
       td.style.verticalAlign = 'top';
 
       // Find segments matching this color combo
@@ -288,7 +354,8 @@ function renderSegments(container, title, segments){
   });
 
   table.appendChild(tbody);
-  container.appendChild(table);
+  tableContainer.appendChild(table);
+  container.appendChild(tableContainer);
 }
 
 function gatherRuns(doc){
