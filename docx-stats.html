@@ -222,7 +222,9 @@ fileInput.addEventListener('change', async (e) => {
     await updateProgress(progbar, 95);
 
     resultDiv.style.display = 'block';
-    renderSegments(colorSegmentsDiv, 'Colored text segments', colorSegments);
+    // Filter out segments from paragraphs without question numbers (before first question)
+    const filteredSegments = colorSegments.filter(seg => seg.questionNum !== null);
+    renderSegments(colorSegmentsDiv, 'Colored text segments', filteredSegments);
     message.textContent = 'Done.';
     await updateProgress(progbar, 100);
   } catch (err) {
@@ -383,6 +385,8 @@ function renderSegments(container, title, segments){
 const paragraphCells = [];
 const tbody = document.createElement('tbody');
 paragraphMap.forEach((segs, paragraph) => {
+  if (!segs[0].questionNum) return;
+
   const segmentCount = segs.length;
   let tdParagraph = null;
   let tdQuestion = null;
@@ -588,8 +592,11 @@ function parseParagraphsWithQuestions(doc) {
 
   for (const para of paragraphs) {
     const paraText = getParagraphTextFromPara(para);
-    const isBullet = /^\s*[\u2022•\-\*]\s*/.test(paraText);
-    const match = paraText.match(/^\s*(\d+)\.\s*(.*)/);
+    const pPr = getFirstChildByLocalName(para, 'pPr');
+    const numPr = pPr ? getFirstChildByLocalName(pPr, 'numPr') : null;
+    const isListItem = !!numPr;
+    const isBullet = isListItem || /^\s*[\u2022•\-\*]\s*/.test(paraText);
+    const match = paraText.match(/^\s*(\d+)\.\s*(?![\d.\s]*$)(.*)/);
     let questionNum = null;
     let questionText = null;
 
