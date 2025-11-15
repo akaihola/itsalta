@@ -121,6 +121,42 @@ function resetUI(){
 }
 
 
+function wordColorToCSS(wordColor) {
+  if (!wordColor) return null;
+
+  // Convert to lowercase for comparison
+  const color = wordColor.toLowerCase();
+
+  // If it's already a 6-digit hex, add # prefix
+  if (/^[0-9a-f]{6}$/i.test(color)) {
+    return '#' + color;
+  }
+
+  // Map Word highlight color names to CSS colors
+  const highlightMap = {
+    'yellow': '#FFFF00',
+    'green': '#00FF00',
+    'cyan': '#00FFFF',
+    'magenta': '#FF00FF',
+    'blue': '#0000FF',
+    'red': '#FF0000',
+    'darkblue': '#00008B',
+    'darkcyan': '#008B8B',
+    'darkgreen': '#006400',
+    'darkmagenta': '#8B008B',
+    'darkred': '#8B0000',
+    'darkyellow': '#808000',
+    'darkgray': '#A9A9A9',
+    'lightgray': '#D3D3D3',
+    'black': '#000000',
+    'white': '#FFFFFF'
+  };
+
+  return highlightMap[color] || null;
+}
+
+
+
 function renderSegments(container, title, segments){
   container.innerHTML = '';
   const heading = document.createElement('h4');
@@ -146,7 +182,27 @@ function renderSegments(container, title, segments){
     if (seg.background) parts.push(`Background: ${seg.background}`);
     strong.textContent = parts.join(', ');
     li.appendChild(strong);
-    li.appendChild(document.createTextNode(' — ' + summarizeSegmentText(seg.text)));
+    li.appendChild(document.createTextNode(' — '));
+
+    // Create a styled span for the text snippet
+    const textSpan = document.createElement('span');
+    textSpan.textContent = summarizeSegmentText(seg.text);
+
+    // Apply foreground color
+    const fgColor = wordColorToCSS(seg.foreground);
+    if (fgColor) {
+      textSpan.style.color = fgColor;
+    }
+
+    // Apply background color
+    const bgColor = wordColorToCSS(seg.background);
+    if (bgColor) {
+      textSpan.style.backgroundColor = bgColor;
+      textSpan.style.padding = '2px 4px';
+      textSpan.style.borderRadius = '2px';
+    }
+
+    li.appendChild(textSpan);
     list.appendChild(li);
   });
   container.appendChild(list);
