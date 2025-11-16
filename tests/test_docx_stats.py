@@ -40,35 +40,35 @@ def test_docx_stats_reports_expected_highlights(page: Page) -> None:
     expect(page.locator("#filename")).to_have_text(sample_docx.name)
     expect(page.locator("#message")).to_contain_text("Done")
 
-    # Verify Question column
-    expect(page.locator("table th:first-child")).to_have_text("Question")
+    # Verify header columns are in correct order
+    expect(page.locator("table th:nth-child(1)")).to_have_text("Filename")
+    expect(page.locator("table th:nth-child(2)")).to_have_text("Question")
+    expect(page.locator("table th:nth-child(3)")).to_have_text("Paragraph")
 
     # Verify total number of rows matches actual app output (includes highlighted runs and bullets)
     total_rows = page.locator("table tbody tr")
     expect(total_rows).to_have_count(1124)
 
-    # Verify total cells in column 1 (includes both visible cells with text and hidden cells behind rowspan)
-    # Both columns have 1124 <td> elements due to HTML table structure with rowspan
-    col1_all_cells = page.locator("table tbody tr td:first-child")
-    expect(col1_all_cells).to_have_count(1124)
+    # Verify first row structure (has all three left columns due to rowspan starting here)
+    first_row = page.locator("table tbody tr").first
+    expect(first_row.locator("td:nth-child(1)")).to_have_count(1)  # Filename cell
+    expect(first_row.locator("td:nth-child(2)")).to_have_count(1)  # Question cell
+    expect(first_row.locator("td:nth-child(3)")).to_have_count(1)  # Paragraph cell
 
-    # Verify cells with pure numeric question numbers in column 1 (440 cells match '^[0-9]+$')
-    # This selector only matches cells containing only digits, not cells with mixed content
-    question_cells = page.locator(
-        "table tbody tr td:first-child:text-matches('^[0-9]+$')"
-    )
+    # Verify cells with pure numeric question numbers (440 cells match '^[0-9]+$')
+    # Question cells have a title attribute set, identifying them as Question column cells
+    # Use td[title] to target Question column regardless of position variations due to rowspan
+    question_cells = page.locator("table tbody tr td[title]:text-matches('^[0-9]+$')")
     expect(question_cells).to_have_count(440)
 
-    # Verify exactly one extracted text cell per row in column 2 (also has 1124 cells with rowspan)
-    text_cells = page.locator("table tbody tr td:nth-child(2)")
-    expect(text_cells).to_have_count(1124)
-    # Verify first text cell is not empty
-    assert text_cells.first.text_content() != "", "First text cell should not be empty"
+    # Verify paragraph cells (identified by paragraph-cell-wrapper class)
+    # Paragraph column cells have this class, making them identifiable regardless of position
+    paragraph_cells = page.locator("table tbody tr td.paragraph-cell-wrapper")
+    expect(paragraph_cells).to_have_count(440)
 
     # Note: The app includes bullets under each question in the table output
-    # Both Column 1 and Column 2 have 1124 <td> elements due to HTML table structure
-    # Column 1: 440 cells match the '^[0-9]+$' selector (pure numeric), plus other cells with mixed content
-    # Column 2: 1124 cells with text content, many hidden behind rowspan merges
+    # Filename column spans all 1124 rows with rowspan from first row
+    # Question and Paragraph columns use rowspan within their groups (440 groups total)
     # The total count of 1124 rows includes both highlighted runs (966) and bullets (158) under questions
 
     # Verify bullet points before first question are not in table

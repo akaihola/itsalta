@@ -180,6 +180,7 @@ const {
 fileInput.addEventListener('change', async (e) => {
   const f = e.target.files?.[0];
   if (!f) return;
+  const filenameWithoutExt = f.name.replace(/\.[^/.]+$/, "");
   resetUI();
   filenameBadge.textContent = f.name;
   filesizeEl.textContent = humanBytes(f.size);
@@ -212,7 +213,7 @@ fileInput.addEventListener('change', async (e) => {
     await updateProgress(progbar, 95);
     resultDiv.style.display = 'block';
     const filteredSegments = colorSegments.filter(seg => seg.questionNum !== null);
-    renderSegments(colorSegmentsDiv, 'Colored text segments', filteredSegments);
+    renderSegments(colorSegmentsDiv, 'Colored text segments', filteredSegments, filenameWithoutExt);
     message.textContent = 'Done.';
     await updateProgress(progbar, 100);
   } catch (err) {
@@ -288,7 +289,7 @@ function calcStats(segments) {
   return Array.from(map.values());
 }
 
-function buildTableWithData(segments) {
+function buildTableWithData(segments, filename) {
   const combos = calcStats(segments);
   const totals = combos.reduce((acc, c) => ({ entries: acc.entries + c.entries, words: acc.words + c.words, chars: acc.chars + c.chars }), { entries: 0, words: 0, chars: 0 });
 
@@ -344,10 +345,25 @@ function buildTableWithData(segments) {
     });
   });
 
+  // Insert filename column at the beginning
+  if (filename) {
+    const headerRow = table.querySelector('thead tr');
+    const thF = document.createElement('th');
+    thF.textContent = 'Filename';
+    headerRow.insertBefore(thF, headerRow.firstChild);
+
+    if (tbody.rows.length > 0) {
+      const tdF = document.createElement('td');
+      tdF.textContent = filename;
+      tdF.rowSpan = tbody.rows.length;
+      tbody.rows[0].insertBefore(tdF, tbody.rows[0].firstChild);
+    }
+  }
+
   return { table, headerRow };
 }
 
-function renderSegments(container, title, segments) {
+function renderSegments(container, title, segments, filename = '') {
   if (!segments?.length) {
     container.innerHTML = `<h4>${title}</h4><p class="muted small">No colored text segments detected.</p>`;
     return;
@@ -355,7 +371,7 @@ function renderSegments(container, title, segments) {
 
   const filterDiv = document.getElementById('question-filter');
   const checkboxes = buildQuestionFilter(segments, filterDiv);
-  const { table, headerRow } = buildTableWithData(segments);
+  const { table, headerRow } = buildTableWithData(segments, filename);
 
   container.innerHTML = `<h4>${title}</h4><div class="table-container"></div>`;
   container.querySelector('.table-container').appendChild(table);
@@ -375,7 +391,7 @@ function renderSegments(container, title, segments) {
       const totals = combos.reduce((acc, c) => ({ entries: acc.entries + c.entries, words: acc.words + c.words, chars: acc.chars + c.chars }), { entries: 0, words: 0, chars: 0 });
 
       combos.forEach((c, idx) => {
-        const th = headerRow.children[2 + idx];
+        const th = headerRow.children[(filename ? 3 : 2) + idx];
         const ePct = Math.round((c.entries / totals.entries) * 100) || 0;
         const wPct = Math.round((c.words / totals.words) * 100) || 0;
         const cPct = Math.round((c.chars / totals.chars) * 100) || 0;
