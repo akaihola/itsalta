@@ -294,11 +294,11 @@ function buildTableWithData(segments, filename) {
   const totals = combos.reduce((acc, c) => ({ entries: acc.entries + c.entries, words: acc.words + c.words, chars: acc.chars + c.chars }), { entries: 0, words: 0, chars: 0 });
 
   const table = document.createElement('table');
-  table.innerHTML = `<thead><tr><th>Question</th><th>Paragraph</th>${combos.map(c => {
+  table.innerHTML = `<thead><tr><th>Question</th><th>Paragraph</th>${combos.map((c, index) => {
     const ePct = Math.round((c.entries / totals.entries) * 100) || 0;
     const wPct = Math.round((c.words / totals.words) * 100) || 0;
     const cPct = Math.round((c.chars / totals.chars) * 100) || 0;
-    return `<th title="Percentages: entries ${ePct}%, words ${wPct}%, chars ${cPct}%"><div class="combo-bar" style="background-color:${c.bg || '#ffffff'};height:${wPct}%"></div><div class="combo-text">${c.entries} entries (${ePct}%)\n${c.words} words (${wPct}%)\n${c.chars} chars (${cPct}%)</div></th>`;
+    return `<th class="color-${index + 1}" title="Percentages: entries ${ePct}%, words ${wPct}%, chars ${cPct}%"><div class="combo-bar" style="background-color:${c.bg || '#ffffff'};height:${wPct}%"></div><div class="combo-text">${c.entries} entries (${ePct}%)\n${c.words} words (${wPct}%)\n${c.chars} chars (${cPct}%)</div></th>`;
   }).join('')}</tr></thead><tbody></tbody>`;
 
   const paraMap = Object.groupBy(segments, seg => seg.paragraph);
@@ -332,8 +332,9 @@ function buildTableWithData(segments, filename) {
         }
       }
 
-      combos.forEach(c => {
+      combos.forEach((c, index) => {
         const td = row.insertCell();
+        td.className = `color-${index + 1}`;
         if (seg.key === c.key) {
           const fg = wordColorToCSS(seg.foreground);
           const bg = wordColorToCSS(seg.background);

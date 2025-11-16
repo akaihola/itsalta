@@ -66,6 +66,13 @@ def test_docx_stats_reports_expected_highlights(page: Page) -> None:
     paragraph_cells = page.locator("table tbody tr td.paragraph-cell-wrapper")
     expect(paragraph_cells).to_have_count(440)
 
+    # Verify color run columns using 'color-N' classes
+    color_th = page.locator("th[class^='color-']")
+    expect(color_th).to_have_count(8)
+
+    color_td_first_row = page.locator("table tbody tr:first-child td[class^='color-']")
+    expect(color_td_first_row).to_have_count(8)
+
     # Note: The app includes bullets under each question in the table output
     # Filename column spans all 1124 rows with rowspan from first row
     # Question and Paragraph columns use rowspan within their groups (440 groups total)
