@@ -118,6 +118,23 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
+
+  .filename-row {
+    height: 0;
+    line-height: 0;
+    font-size: 0;
+  }
+
+  .filename-row td {
+    padding: 0 !important;
+    border: none !important;
+    vertical-align: top;
+    font-size: 11px;
+    line-height: normal;
+    padding-left: 6px !important;
+    padding-right: 6px !important;
+    padding-top: 4px !important;
+  }
 </style>
 </head>
 <body>
@@ -353,11 +370,13 @@ function buildTableWithData(segments, filename) {
     thF.textContent = 'Filename';
     headerRow.insertBefore(thF, headerRow.firstChild);
 
+    // Insert a zero-height row with filename cell spanning all data rows
     if (tbody.rows.length > 0) {
-      const tdF = document.createElement('td');
+      const filenameRow = tbody.insertRow(0);
+      filenameRow.className = 'filename-row';
+      const tdF = filenameRow.insertCell();
       tdF.textContent = filename;
-      tdF.rowSpan = tbody.rows.length;
-      tbody.rows[0].insertBefore(tdF, tbody.rows[0].firstChild);
+      tdF.rowSpan = tbody.rows.length; // Includes the filename row itself + all data rows
     }
   }
 
@@ -383,6 +402,7 @@ function renderSegments(container, title, segments, filename = '') {
       const visibleSegs = [];
 
       Array.from(table.tBodies[0].rows).forEach(row => {
+        if (row.classList.contains('filename-row')) return; // Skip filename rows
         const visible = !checkedQs.size || checkedQs.has(row.dataset.questionNum);
         row.style.display = visible ? '' : 'none';
         if (visible && row._seg) visibleSegs.push(row._seg);

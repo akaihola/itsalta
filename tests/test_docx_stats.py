@@ -45,15 +45,20 @@ def test_docx_stats_reports_expected_highlights(page: Page) -> None:
     expect(page.locator("table th:nth-child(2)")).to_have_text("Question")
     expect(page.locator("table th:nth-child(3)")).to_have_text("Paragraph")
 
-    # Verify total number of rows matches actual app output (includes highlighted runs and bullets)
+    # Verify total number of rows matches actual app output
+    # 1124 data rows + 1 filename row = 1125 total
     total_rows = page.locator("table tbody tr")
-    expect(total_rows).to_have_count(1124)
+    expect(total_rows).to_have_count(1125)
 
-    # Verify first row structure (has all three left columns due to rowspan starting here)
-    first_row = page.locator("table tbody tr").first
-    expect(first_row.locator("td:nth-child(1)")).to_have_count(1)  # Filename cell
-    expect(first_row.locator("td:nth-child(2)")).to_have_count(1)  # Question cell
-    expect(first_row.locator("td:nth-child(3)")).to_have_count(1)  # Paragraph cell
+    # Verify filename row structure (first row, zero-height, only contains filename cell with rowspan)
+    filename_row = page.locator("table tbody tr.filename-row")
+    expect(filename_row).to_have_count(1)
+    expect(filename_row.locator("td")).to_have_count(1)
+
+    # Verify first data row structure (second row, has Question, Paragraph, and color columns)
+    first_data_row = page.locator("table tbody tr:not(.filename-row)").first
+    expect(first_data_row.locator("td:nth-child(1)")).to_have_count(1)  # Question cell
+    expect(first_data_row.locator("td:nth-child(2)")).to_have_count(1)  # Paragraph cell
 
     # Verify cells with pure numeric question numbers (440 cells match '^[0-9]+$')
     # Question cells have a title attribute set, identifying them as Question column cells
@@ -70,13 +75,14 @@ def test_docx_stats_reports_expected_highlights(page: Page) -> None:
     color_th = page.locator("th[class^='color-']")
     expect(color_th).to_have_count(8)
 
-    color_td_first_row = page.locator("table tbody tr:first-child td[class^='color-']")
-    expect(color_td_first_row).to_have_count(8)
+    # Check color columns in first data row (not filename row)
+    color_td_first_data_row = page.locator("table tbody tr:not(.filename-row)").first.locator("td[class^='color-']")
+    expect(color_td_first_data_row).to_have_count(8)
 
     # Note: The app includes bullets under each question in the table output
-    # Filename column spans all 1124 rows with rowspan from first row
+    # Filename is in a dedicated zero-height row that spans all 1124 data rows via rowspan
     # Question and Paragraph columns use rowspan within their groups (440 groups total)
-    # The total count of 1124 rows includes both highlighted runs (966) and bullets (158) under questions
+    # The total count of 1125 rows includes 1 filename row + 1124 data rows (966 highlighted runs + 158 bullets)
 
     # Verify bullet points before first question are not in table
     # Paragraphs before question 1 (before paragraph 12) should not appear as rows in the table
