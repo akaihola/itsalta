@@ -46,19 +46,22 @@ def test_docx_stats_reports_expected_highlights(page: Page) -> None:
     expect(page.locator("table th:nth-child(3)")).to_have_text("Paragraph")
 
     # Verify total number of rows matches actual app output
-    # 1124 data rows + 1 filename row = 1125 total
+    # 440 info rows (one per paragraph group) + 1124 data rows = 1564 total
     total_rows = page.locator("table tbody tr")
-    expect(total_rows).to_have_count(1125)
+    expect(total_rows).to_have_count(1564)
 
-    # Verify filename row structure (first row, zero-height, only contains filename cell with rowspan)
-    filename_row = page.locator("table tbody tr.filename-row")
-    expect(filename_row).to_have_count(1)
-    expect(filename_row.locator("td")).to_have_count(1)
+    # Verify info row structure (440 info rows, each containing Question and Paragraph cells)
+    info_rows = page.locator("table tbody tr.info-row")
+    expect(info_rows).to_have_count(440)
 
-    # Verify first data row structure (second row, has Question, Paragraph, and color columns)
-    first_data_row = page.locator("table tbody tr:not(.filename-row)").first
-    expect(first_data_row.locator("td:nth-child(1)")).to_have_count(1)  # Question cell
-    expect(first_data_row.locator("td:nth-child(2)")).to_have_count(1)  # Paragraph cell
+    # The first info row contains the filename cell that spans all rows
+    first_info_row = info_rows.first
+    expect(first_info_row.locator("td").first).to_have_text("large-highlights-test")
+
+    # Verify first data row structure (after first info row, has only color columns)
+    first_data_row = page.locator("table tbody tr:not(.info-row)").first
+    # Data rows only have color columns (Question and Paragraph are in info rows via rowspan)
+    expect(first_data_row.locator("td[class^='color-']")).to_have_count(8)
 
     # Verify cells with pure numeric question numbers (440 cells match '^[0-9]+$')
     # Question cells have a title attribute set, identifying them as Question column cells
@@ -75,14 +78,15 @@ def test_docx_stats_reports_expected_highlights(page: Page) -> None:
     color_th = page.locator("th[class^='color-']")
     expect(color_th).to_have_count(8)
 
-    # Check color columns in first data row (not filename row)
-    color_td_first_data_row = page.locator("table tbody tr:not(.filename-row)").first.locator("td[class^='color-']")
+    # Check color columns in first data row (not info row)
+    color_td_first_data_row = page.locator("table tbody tr:not(.info-row)").first.locator("td[class^='color-']")
     expect(color_td_first_data_row).to_have_count(8)
 
     # Note: The app includes bullets under each question in the table output
-    # Filename is in a dedicated zero-height row that spans all 1124 data rows via rowspan
-    # Question and Paragraph columns use rowspan within their groups (440 groups total)
-    # The total count of 1125 rows includes 1 filename row + 1124 data rows (966 highlighted runs + 158 bullets)
+    # Each paragraph group has a zero-height "info row" containing Question and Paragraph cells
+    # These info rows use rowspan to span all data rows in their group
+    # The first info row also contains the Filename cell that spans all 1564 rows
+    # Total: 440 info rows + 1124 data rows = 1564 rows
 
     # Verify bullet points before first question are not in table
     # Paragraphs before question 1 (before paragraph 12) should not appear as rows in the table

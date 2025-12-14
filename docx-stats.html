@@ -108,6 +108,28 @@
     font-size: 11px;
   }
 
+  th.column-hidden {
+    opacity: 0.4;
+    background-color: #e0e0e0 !important;
+  }
+
+  th.column-hidden .combo-bar {
+    opacity: 0.3;
+  }
+
+  .row-hidden {
+    background-color: #FFB6C1 !important;
+    height: 0 !important;
+    line-height: 0 !important;
+    font-size: 0 !important;
+  }
+
+  .row-hidden td {
+    padding: 0 !important;
+    border: none !important;
+    visibility: hidden !important;
+  }
+
   .colored-text {
     padding: 2px 0;
     border-radius: 2px;
@@ -119,13 +141,13 @@
     text-overflow: ellipsis;
   }
 
-  .filename-row {
+  .info-row {
     height: 0;
     line-height: 0;
     font-size: 0;
   }
 
-  .filename-row td {
+  .info-row td {
     padding: 0 !important;
     border: none !important;
     vertical-align: top;
@@ -133,7 +155,10 @@
     line-height: normal;
     padding-left: 6px !important;
     padding-right: 6px !important;
-    padding-top: 4px !important;
+  }
+
+  .info-row td.paragraph-cell-wrapper {
+    border-right: 2px solid #ddd !important;
   }
 </style>
 </head>
@@ -309,45 +334,70 @@ function calcStats(segments) {
 function buildTableWithData(segments, filename) {
   const combos = calcStats(segments);
   const totals = combos.reduce((acc, c) => ({ entries: acc.entries + c.entries, words: acc.words + c.words, chars: acc.chars + c.chars }), { entries: 0, words: 0, chars: 0 });
+  const hiddenColumns = new Set();
 
   const table = document.createElement('table');
   table.innerHTML = `<thead><tr><th>Question</th><th>Paragraph</th>${combos.map((c, index) => {
     const ePct = Math.round((c.entries / totals.entries) * 100) || 0;
     const wPct = Math.round((c.words / totals.words) * 100) || 0;
     const cPct = Math.round((c.chars / totals.chars) * 100) || 0;
-    return `<th class="color-${index + 1}" title="Percentages: entries ${ePct}%, words ${wPct}%, chars ${cPct}%"><div class="combo-bar" style="background-color:${c.bg || '#ffffff'};height:${wPct}%"></div><div class="combo-text">${c.entries} entries (${ePct}%)\n${c.words} words (${wPct}%)\n${c.chars} chars (${cPct}%)</div></th>`;
+    return `<th class="color-${index + 1}" data-column-key="${c.key}" style="cursor:pointer" title="Percentages: entries ${ePct}%, words ${wPct}%, chars ${cPct}%"><div class="combo-bar" style="background-color:${c.bg || '#ffffff'};height:${wPct}%"></div><div class="combo-text">${c.entries} entries (${ePct}%)\n${c.words} words (${wPct}%)\n${c.chars} chars (${cPct}%)</div></th>`;
   }).join('')}</tr></thead><tbody></tbody>`;
+
+  table._hiddenColumns = hiddenColumns;
+  table._combos = combos;
 
   const paraMap = Object.groupBy(segments, seg => seg.paragraph);
 
   const tbody = table.querySelector('tbody');
   const headerRow = table.querySelector('thead tr');
 
-  Object.entries(paraMap).forEach(([para, segs]) => {
-    if (!segs[0].questionNum) return;
+  // Add filename column header if needed
+  if (filename) {
+    const thF = document.createElement('th');
+    thF.textContent = 'Filename';
+    headerRow.insertBefore(thF, headerRow.firstChild);
+  }
+
+  const paraGroups = Object.entries(paraMap).filter(([, segs]) => segs[0].questionNum);
+
+  paraGroups.forEach(([para, segs]) => {
+    // Create info row for this paragraph group (zero-height row with Question and Paragraph cells)
+    const infoRow = tbody.insertRow();
+    infoRow.className = 'info-row';
+    infoRow.dataset.questionNum = String(segs[0].questionNum || '');
+    infoRow.dataset.paraGroup = para;
+
+    const rowSpan = segs.length + 1; // +1 to include the info row itself
+
+    if (filename) {
+      // Empty cell for filename column (will be spanned by master filename cell)
+      const tdF = infoRow.insertCell();
+      tdF.style.display = 'none';
+    }
+
+    const tdQ = infoRow.insertCell();
+    tdQ.textContent = segs[0].questionNum || '';
+    tdQ.title = segs[0].questionText || '';
+    tdQ.rowSpan = rowSpan;
+
+    const tdP = infoRow.insertCell();
+    tdP.className = 'paragraph-cell-wrapper';
+    tdP.textContent = para || '(empty paragraph)';
+    tdP.rowSpan = rowSpan;
+
+    // Empty cells for color columns
+    combos.forEach(() => infoRow.insertCell());
+
+    // Create data rows for each segment
     segs.forEach((seg, i) => {
       const row = tbody.insertRow();
       row.dataset.questionNum = String(seg.questionNum || '');
+      row.dataset.paraGroup = para;
       row._seg = seg;
 
-      if (i === 0) {
-        const tdQ = row.insertCell();
-        if (seg.questionNum) {
-          tdQ.textContent = seg.questionNum;
-          tdQ.title = seg.questionText || '';
-        }
-        if (segs.length > 1) tdQ.rowSpan = segs.length;
-
-        const tdP = row.insertCell();
-        tdP.className = 'paragraph-cell-wrapper';
-        tdP.textContent = para || '(empty paragraph)';
-        if (segs.length > 1) tdP.rowSpan = segs.length;
-
-        if (i === segs.length - 1) {
-          tdQ.style.borderBottom = '2px solid #ddd';
-          tdP.style.borderBottom = '2px solid #ddd';
-        }
-      }
+      // Empty cells for Question and Paragraph (spanned by info row)
+      // No cells needed here - they're spanned from the info row
 
       combos.forEach((c, index) => {
         const td = row.insertCell();
@@ -363,21 +413,15 @@ function buildTableWithData(segments, filename) {
     });
   });
 
-  // Insert filename column at the beginning
-  if (filename) {
-    const headerRow = table.querySelector('thead tr');
-    const thF = document.createElement('th');
-    thF.textContent = 'Filename';
-    headerRow.insertBefore(thF, headerRow.firstChild);
-
-    // Insert a zero-height row with filename cell spanning all data rows
-    if (tbody.rows.length > 0) {
-      const filenameRow = tbody.insertRow(0);
-      filenameRow.className = 'filename-row';
-      const tdF = filenameRow.insertCell();
-      tdF.textContent = filename;
-      tdF.rowSpan = tbody.rows.length; // Includes the filename row itself + all data rows
-    }
+  // Insert filename cell spanning all rows
+  if (filename && tbody.rows.length > 0) {
+    const firstInfoRow = tbody.rows[0];
+    const tdF = document.createElement('td');
+    tdF.textContent = filename;
+    tdF.rowSpan = tbody.rows.length;
+    firstInfoRow.insertBefore(tdF, firstInfoRow.firstChild);
+    // Remove the hidden placeholder cell
+    firstInfoRow.deleteCell(1);
   }
 
   return { table, headerRow };
@@ -392,35 +436,72 @@ function renderSegments(container, title, segments, filename = '') {
   const filterDiv = document.getElementById('question-filter');
   const checkboxes = buildQuestionFilter(segments, filterDiv);
   const { table, headerRow } = buildTableWithData(segments, filename);
+  const hiddenColumns = table._hiddenColumns;
+  const combos = table._combos;
 
   container.innerHTML = `<h4>${title}</h4><div class="table-container"></div>`;
   container.querySelector('.table-container').appendChild(table);
 
-  if (checkboxes) {
-    filterDiv.addEventListener('change', () => {
-      const checkedQs = new Set(Array.from(checkboxes).filter(cb => cb.checked).map(cb => cb.dataset.questionNum));
-      const visibleSegs = [];
+  function updateRowVisibility() {
+    const checkedQs = checkboxes
+      ? new Set(Array.from(checkboxes).filter(cb => cb.checked).map(cb => cb.dataset.questionNum))
+      : new Set();
+    const visibleSegs = [];
+    const visibleParaGroups = new Set();
 
-      Array.from(table.tBodies[0].rows).forEach(row => {
-        if (row.classList.contains('filename-row')) return; // Skip filename rows
-        const visible = !checkedQs.size || checkedQs.has(row.dataset.questionNum);
-        row.style.display = visible ? '' : 'none';
-        if (visible && row._seg) visibleSegs.push(row._seg);
-      });
-
-      const combos = calcStats(visibleSegs);
-      const totals = combos.reduce((acc, c) => ({ entries: acc.entries + c.entries, words: acc.words + c.words, chars: acc.chars + c.chars }), { entries: 0, words: 0, chars: 0 });
-
-      combos.forEach((c, idx) => {
-        const th = headerRow.children[(filename ? 3 : 2) + idx];
-        const ePct = Math.round((c.entries / totals.entries) * 100) || 0;
-        const wPct = Math.round((c.words / totals.words) * 100) || 0;
-        const cPct = Math.round((c.chars / totals.chars) * 100) || 0;
-        th.title = `Percentages: entries ${ePct}%, words ${wPct}%, chars ${cPct}%`;
-        th.querySelector('.combo-bar').style.height = `${wPct}%`;
-        th.querySelector('.combo-text').textContent = `${c.entries} entries (${ePct}%)\n${c.words} words (${wPct}%)\n${c.chars} chars (${cPct}%)`;
-      });
+    // First pass: determine visibility of data rows
+    Array.from(table.tBodies[0].rows).forEach(row => {
+      if (row.classList.contains('info-row')) return;
+      const questionVisible = !checkedQs.size || checkedQs.has(row.dataset.questionNum);
+      const seg = row._seg;
+      const columnVisible = !hiddenColumns.size || !hiddenColumns.has(seg?.key);
+      const visible = questionVisible && columnVisible;
+      row.classList.toggle('row-hidden', !visible);
+      if (visible && seg) {
+        visibleSegs.push(seg);
+        visibleParaGroups.add(row.dataset.paraGroup);
+      }
     });
+
+    // Second pass: show/hide info rows based on whether any data rows in their group are visible
+    Array.from(table.tBodies[0].rows).forEach(row => {
+      if (!row.classList.contains('info-row')) return;
+      const visible = visibleParaGroups.has(row.dataset.paraGroup);
+      row.classList.toggle('row-hidden', !visible);
+    });
+
+    const stats = calcStats(visibleSegs);
+    const totals = stats.reduce((acc, c) => ({ entries: acc.entries + c.entries, words: acc.words + c.words, chars: acc.chars + c.chars }), { entries: 0, words: 0, chars: 0 });
+
+    combos.forEach((c, idx) => {
+      const th = headerRow.children[(filename ? 3 : 2) + idx];
+      const stat = stats.find(s => s.key === c.key) || { entries: 0, words: 0, chars: 0 };
+      const ePct = Math.round((stat.entries / totals.entries) * 100) || 0;
+      const wPct = Math.round((stat.words / totals.words) * 100) || 0;
+      const cPct = Math.round((stat.chars / totals.chars) * 100) || 0;
+      th.title = `Percentages: entries ${ePct}%, words ${wPct}%, chars ${cPct}%`;
+      th.querySelector('.combo-bar').style.height = `${wPct}%`;
+      th.querySelector('.combo-text').textContent = `${stat.entries} entries (${ePct}%)\n${stat.words} words (${wPct}%)\n${stat.chars} chars (${cPct}%)`;
+    });
+  }
+
+  // Add click handlers to color column headers
+  combos.forEach((c, idx) => {
+    const th = headerRow.children[(filename ? 3 : 2) + idx];
+    th.addEventListener('click', () => {
+      if (hiddenColumns.has(c.key)) {
+        hiddenColumns.delete(c.key);
+        th.classList.remove('column-hidden');
+      } else {
+        hiddenColumns.add(c.key);
+        th.classList.add('column-hidden');
+      }
+      updateRowVisibility();
+    });
+  });
+
+  if (checkboxes) {
+    filterDiv.addEventListener('change', updateRowVisibility);
   }
 }
 
