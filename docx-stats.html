@@ -587,29 +587,33 @@ const DOCX_TEMPLATE = {
 </Relationships>`,
 
   'word/numbering.xml': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
-  <w:abstractNum w:abstractNumId="0">
+<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:w15="http://schemas.microsoft.com/office/word/2012/wordml" xmlns:w16cid="http://schemas.microsoft.com/office/word/2016/wordml/cid">
+  <w:abstractNum w:abstractNumId="0" w15:restartNumberingAfterBreak="0">
+    <w:nsid w:val="070329EF"/>
+    <w:multiLevelType w:val="hybridMultilevel"/>
     <w:lvl w:ilvl="0">
       <w:start w:val="1"/>
       <w:numFmt w:val="bullet"/>
-      <w:lvlText w:val="•"/>
+      <w:lvlText w:val=""/>
       <w:lvlJc w:val="left"/>
       <w:pPr><w:ind w:left="720" w:hanging="360"/></w:pPr>
       <w:rPr><w:rFonts w:ascii="Symbol" w:hAnsi="Symbol" w:hint="default"/></w:rPr>
     </w:lvl>
   </w:abstractNum>
-  <w:abstractNum w:abstractNumId="1">
+  <w:abstractNum w:abstractNumId="1" w15:restartNumberingAfterBreak="0">
+    <w:nsid w:val="504E0D48"/>
+    <w:multiLevelType w:val="hybridMultilevel"/>
     <w:lvl w:ilvl="0">
       <w:start w:val="1"/>
       <w:numFmt w:val="bullet"/>
-      <w:lvlText w:val="•"/>
+      <w:lvlText w:val=""/>
       <w:lvlJc w:val="left"/>
-      <w:pPr><w:ind w:left="0" w:hanging="0"/></w:pPr>
+      <w:pPr><w:ind w:left="720" w:hanging="360"/></w:pPr>
       <w:rPr><w:rFonts w:ascii="Symbol" w:hAnsi="Symbol" w:hint="default"/></w:rPr>
     </w:lvl>
   </w:abstractNum>
-  <w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>
-  <w:num w:numId="2"><w:abstractNumId w:val="1"/></w:num>
+  <w:num w:numId="2" w16cid:durableId="1359890918"><w:abstractNumId w:val="1"/></w:num>
+  <w:num w:numId="3" w16cid:durableId="1224876187"><w:abstractNumId w:val="0"/></w:num>
 </w:numbering>`,
 
   'word/styles.xml': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -617,7 +621,7 @@ const DOCX_TEMPLATE = {
   <w:style w:type="paragraph" w:default="1" w:styleId="Normal">
     <w:name w:val="Normal"/>
   </w:style>
-  <w:style w:type="paragraph" w:styleId="Heading3">
+  <w:style w:type="paragraph" w:styleId="Otsikko3">
     <w:name w:val="Heading 3"/>
     <w:basedOn w:val="Normal"/>
     <w:next w:val="Normal"/>
@@ -639,10 +643,19 @@ const DOCX_TEMPLATE = {
       <w:szCs w:val="26"/>
     </w:rPr>
   </w:style>
+  <w:style w:type="paragraph" w:styleId="Luettelokappale">
+    <w:name w:val="List Paragraph"/>
+    <w:basedOn w:val="Normal"/>
+    <w:next w:val="Luettelokappale"/>
+    <w:link w:val="LuettelokappaleMerkki"/>
+    <w:pPr>
+      <w:ind w:left="720" w:hanging="360"/>
+    </w:pPr>
+  </w:style>
   <w:style w:type="character" w:customStyle="1" w:styleId="Heading3Char">
     <w:name w:val="Heading 3 Char"/>
     <w:basedOn w:val="DefaultParagraphFont"/>
-    <w:link w:val="Heading3"/>
+    <w:link w:val="Otsikko3"/>
     <w:rPr>
       <w:b/>
       <w:bCs/>
@@ -650,6 +663,11 @@ const DOCX_TEMPLATE = {
       <w:sz w:val="26"/>
       <w:szCs w:val="26"/>
     </w:rPr>
+  </w:style>
+  <w:style w:type="character" w:customStyle="1" w:styleId="LuettelokappaleMerkki">
+    <w:name w:val="List Paragraph Char"/>
+    <w:basedOn w:val="DefaultParagraphFont"/>
+    <w:link w:val="Luettelokappale"/>
   </w:style>
 </w:styles>`,
 
@@ -663,6 +681,8 @@ function escapeXml(str) {
 function buildBulletDocumentXml(segments) {
   const paragraphElements = [];
   let lastQuestionNum = null;
+  let nextNumId = 2;
+  const questionNumIds = {};
 
   const colorToHex = (color) => {
     if (!color) return null;
@@ -680,14 +700,24 @@ function buildBulletDocumentXml(segments) {
     return colorMap[c] ?? null;
   };
 
+  const genParaId = () => Math.random().toString(16).substring(2, 10).toUpperCase().padEnd(8, '0');
+
   for (const seg of segments) {
     // Add question subheading if this is a new question
     if (seg.questionNum && seg.questionNum !== lastQuestionNum) {
       lastQuestionNum = seg.questionNum;
       const headingText = `${seg.questionNum}. ${seg.questionText || ''}`.trim();
-      paragraphElements.push(`<w:p><w:pPr><w:pStyle w:val="Heading3"/><w:numPr><w:ilvl w:val="0"/><w:numId w:val="0"/></w:numPr><w:bidi w:val="0"/><w:spacing w:before="140" w:after="120"/><w:ind w:hanging="0" w:left="0"/><w:jc w:val="left"/><w:rPr></w:rPr></w:pPr><w:r><w:rPr></w:rPr><w:t>${escapeXml(headingText)}</w:t></w:r></w:p>`);
+      const paraId = genParaId();
+      const textId = genParaId();
+      paragraphElements.push(`<w:p w14:paraId="${paraId}" w14:textId="${textId}" w:rsidR="005C00AF" w:rsidRDefault="005F735E" w:rsidP="005F735E"><w:pPr><w:pStyle w:val="Otsikko3"/></w:pPr><w:r><w:t xml:space="preserve">${seg.questionNum}. </w:t></w:r><w:r w:rsidRPr="005F735E"><w:t>${escapeXml(seg.questionText || '')}</w:t></w:r></w:p>`);
+
+      // Assign a unique numId for this question's list
+      if (!questionNumIds[seg.questionNum]) {
+        questionNumIds[seg.questionNum] = nextNumId++;
+      }
     }
 
+    const numId = questionNumIds[seg.questionNum] || '2';
     const rPrParts = [];
     const fgColor = colorToHex(seg.foreground);
     const bgColor = colorToHex(seg.background);
@@ -702,14 +732,15 @@ function buildBulletDocumentXml(segments) {
       rPrParts.push(`<w:shd w:fill="${bgColor}" w:val="clear"/>`);
     }
     const rPr = rPrParts.length ? `<w:rPr>${rPrParts.join('')}</w:rPr>` : '<w:rPr></w:rPr>';
-    paragraphElements.push(`<w:p><w:pPr><w:pStyle w:val="Normal"/><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr><w:bidi w:val="0"/><w:jc w:val="left"/><w:rPr></w:rPr></w:pPr><w:r>${rPr}<w:t>${escapeXml(seg.text)}</w:t></w:r></w:p>`);
+    const paraId = genParaId();
+    const textId = genParaId();
+    paragraphElements.push(`<w:p w14:paraId="${paraId}" w14:textId="${textId}" w:rsidR="005F735E" w:rsidRDefault="005F735E" w:rsidP="005F735E"><w:pPr><w:pStyle w:val="Luettelokappale"/><w:numPr><w:ilvl w:val="0"/><w:numId w:val="${numId}"/></w:numPr></w:pPr><w:r>${rPr}<w:t>${escapeXml(seg.text)}</w:t></w:r></w:p>`);
   }
 
   const paragraphs = paragraphElements.join('');
 
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
-  <w:body>${paragraphs}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr></w:body>
+<w:document xmlns:wpc="http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas" xmlns:cx="http://schemas.microsoft.com/office/drawing/2014/chartex" xmlns:cx1="http://schemas.microsoft.com/office/drawing/2015/9/8/chartex" xmlns:cx2="http://schemas.microsoft.com/office/drawing/2015/10/21/chartex" xmlns:cx3="http://schemas.microsoft.com/office/drawing/2016/5/9/chartex" xmlns:cx4="http://schemas.microsoft.com/office/drawing/2016/5/10/chartex" xmlns:cx5="http://schemas.microsoft.com/office/drawing/2016/5/11/chartex" xmlns:cx6="http://schemas.microsoft.com/office/drawing/2016/5/12/chartex" xmlns:cx7="http://schemas.microsoft.com/office/drawing/2016/5/13/chartex" xmlns:cx8="http://schemas.microsoft.com/office/drawing/2016/5/14/chartex" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:aink="http://schemas.microsoft.com/office/drawing/2016/ink" xmlns:am3d="http://schemas.microsoft.com/office/drawing/2017/model3d" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:oel="http://schemas.microsoft.com/office/2019/extlst" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:wp14="http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:w10="urn:schemas-microsoft-com:office:word" xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" xmlns:w15="http://schemas.microsoft.com/office/word/2012/wordml" xmlns:w16cex="http://schemas.microsoft.com/office/word/2018/wordml/cex" xmlns:w16cid="http://schemas.microsoft.com/office/word/2016/wordml/cid" xmlns:w16="http://schemas.microsoft.com/office/word/2018/wordml" xmlns:w16du="http://schemas.microsoft.com/office/word/2023/wordml/word16du" xmlns:w16sdtdh="http://schemas.microsoft.com/office/word/2020/wordml/sdtdatahash" xmlns:w16sdtfl="http://schemas.microsoft.com/office/word/2024/wordml/sdtformatlock" xmlns:w16se="http://schemas.microsoft.com/office/word/2015/wordml/symex" xmlns:wpg="http://schemas.microsoft.com/office/word/2010/wordprocessingGroup" xmlns:wpi="http://schemas.microsoft.com/office/word/2010/wordprocessingInk" xmlns:wne="http://schemas.microsoft.com/office/word/2006/wordml" xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape" mc:Ignorable="w14 w15 w16se w16cid w16 w16cex w16sdtdh w16sdtfl w16du wp14"><w:body>${paragraphs}<w:p w14:paraId="0BB95F5F" w14:textId="77777777" w:rsidR="005F735E" w:rsidRPr="005F735E" w:rsidRDefault="005F735E" w:rsidP="005F735E"/><w:sectPr w:rsidR="005F735E" w:rsidRPr="005F735E"><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1417" w:right="1134" w:bottom="1417" w:left="1134" w:header="708" w:footer="708" w:gutter="0"/><w:cols w:space="708"/><w:docGrid w:linePitch="360"/></w:sectPr></w:body>
 </w:document>`;
 }
 
