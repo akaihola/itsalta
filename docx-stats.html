@@ -598,13 +598,58 @@ const DOCX_TEMPLATE = {
       <w:rPr><w:rFonts w:ascii="Symbol" w:hAnsi="Symbol" w:hint="default"/></w:rPr>
     </w:lvl>
   </w:abstractNum>
+  <w:abstractNum w:abstractNumId="1">
+    <w:lvl w:ilvl="0">
+      <w:start w:val="1"/>
+      <w:numFmt w:val="bullet"/>
+      <w:lvlText w:val="•"/>
+      <w:lvlJc w:val="left"/>
+      <w:pPr><w:ind w:left="0" w:hanging="0"/></w:pPr>
+      <w:rPr><w:rFonts w:ascii="Symbol" w:hAnsi="Symbol" w:hint="default"/></w:rPr>
+    </w:lvl>
+  </w:abstractNum>
   <w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>
+  <w:num w:numId="2"><w:abstractNumId w:val="1"/></w:num>
 </w:numbering>`,
 
   'word/styles.xml': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
   <w:style w:type="paragraph" w:default="1" w:styleId="Normal">
     <w:name w:val="Normal"/>
+  </w:style>
+  <w:style w:type="paragraph" w:styleId="Heading3">
+    <w:name w:val="Heading 3"/>
+    <w:basedOn w:val="Normal"/>
+    <w:next w:val="Normal"/>
+    <w:link w:val="Heading3Char"/>
+    <w:uiPriority w:val="9"/>
+    <w:qFormat/>
+    <w:pPr>
+      <w:keepNext/>
+      <w:keepLines/>
+      <w:spacing w:before="120" w:after="100" w:line="240" w:lineRule="auto"/>
+      <w:outlineLvl w:val="2"/>
+    </w:pPr>
+    <w:rPr>
+      <w:rStyle w:val="Heading3Char"/>
+      <w:b/>
+      <w:bCs/>
+      <w:color w:val="1F4E78"/>
+      <w:sz w:val="26"/>
+      <w:szCs w:val="26"/>
+    </w:rPr>
+  </w:style>
+  <w:style w:type="character" w:customStyle="1" w:styleId="Heading3Char">
+    <w:name w:val="Heading 3 Char"/>
+    <w:basedOn w:val="DefaultParagraphFont"/>
+    <w:link w:val="Heading3"/>
+    <w:rPr>
+      <w:b/>
+      <w:bCs/>
+      <w:color w:val="1F4E78"/>
+      <w:sz w:val="26"/>
+      <w:szCs w:val="26"/>
+    </w:rPr>
   </w:style>
 </w:styles>`,
 
@@ -616,59 +661,51 @@ function escapeXml(str) {
 }
 
 function buildBulletDocumentXml(segments) {
-  const paragraphs = segments.map(seg => {
+  const paragraphElements = [];
+  let lastQuestionNum = null;
+
+  const colorToHex = (color) => {
+    if (!color) return null;
+    const c = color.toLowerCase();
+    if (/^#?[0-9a-f]{6}$/i.test(c)) {
+      return c.replace(/^#/, '').toUpperCase();
+    }
+    const colorMap = {
+      yellow: 'FFFF00', green: '00FF00', cyan: '00FFFF', magenta: 'FF00FF',
+      blue: '0000FF', red: 'FF0000', darkblue: '00008B', darkcyan: '008B8B',
+      darkgreen: '006400', darkmagenta: '8B008B', darkred: '8B0000',
+      darkyellow: '808000', darkgray: 'A9A9A9', lightgray: 'D3D3D3',
+      black: '000000', white: 'FFFFFF'
+    };
+    return colorMap[c] ?? null;
+  };
+
+  for (const seg of segments) {
+    // Add question subheading if this is a new question
+    if (seg.questionNum && seg.questionNum !== lastQuestionNum) {
+      lastQuestionNum = seg.questionNum;
+      const headingText = `${seg.questionNum}. ${seg.questionText || ''}`.trim();
+      paragraphElements.push(`<w:p><w:pPr><w:pStyle w:val="Heading3"/><w:numPr><w:ilvl w:val="0"/><w:numId w:val="0"/></w:numPr><w:bidi w:val="0"/><w:spacing w:before="140" w:after="120"/><w:ind w:hanging="0" w:left="0"/><w:jc w:val="left"/><w:rPr></w:rPr></w:pPr><w:r><w:rPr></w:rPr><w:t>${escapeXml(headingText)}</w:t></w:r></w:p>`);
+    }
+
     const rPrParts = [];
-
-    // Convert colors using the same logic as wordColorToCSS
-    let fgColor = null;
-    let bgColor = null;
-
-    if (seg.foreground) {
-      const fg = seg.foreground.toLowerCase();
-      if (/^#?[0-9a-f]{6}$/i.test(fg)) {
-        fgColor = fg.replace(/^#/, '').toUpperCase();
-      } else {
-        const colorMap = {
-          yellow: 'FFFF00', green: '00FF00', cyan: '00FFFF', magenta: 'FF00FF',
-          blue: '0000FF', red: 'FF0000', darkblue: '00008B', darkcyan: '008B8B',
-          darkgreen: '006400', darkmagenta: '8B008B', darkred: '8B0000',
-          darkyellow: '808000', darkgray: 'A9A9A9', lightgray: 'D3D3D3',
-          black: '000000', white: 'FFFFFF'
-        };
-        fgColor = colorMap[fg] ?? null;
-      }
-    }
-
-    if (seg.background) {
-      const bg = seg.background.toLowerCase();
-      if (/^#?[0-9a-f]{6}$/i.test(bg)) {
-        bgColor = bg.replace(/^#/, '').toUpperCase();
-      } else {
-        const colorMap = {
-          yellow: 'FFFF00', green: '00FF00', cyan: '00FFFF', magenta: 'FF00FF',
-          blue: '0000FF', red: 'FF0000', darkblue: '00008B', darkcyan: '008B8B',
-          darkgreen: '006400', darkmagenta: '8B008B', darkred: '8B0000',
-          darkyellow: '808000', darkgray: 'A9A9A9', lightgray: 'D3D3D3',
-          black: '000000', white: 'FFFFFF'
-        };
-        bgColor = colorMap[bg] ?? null;
-      }
-    }
+    const fgColor = colorToHex(seg.foreground);
+    const bgColor = colorToHex(seg.background);
 
     // If we have a background color but no foreground, use black text (Word default)
-    if (bgColor && !fgColor) {
-      fgColor = '000000';
-    }
+    const finalFgColor = bgColor && !fgColor ? '000000' : fgColor;
 
-    if (fgColor) {
-      rPrParts.push(`<w:color w:val="${fgColor}"/>`);
+    if (finalFgColor) {
+      rPrParts.push(`<w:color w:val="${finalFgColor}"/>`);
     }
     if (bgColor) {
-      rPrParts.push(`<w:shd w:val="clear" w:color="auto" w:fill="${bgColor}"/>`);
+      rPrParts.push(`<w:shd w:fill="${bgColor}" w:val="clear"/>`);
     }
-    const rPr = rPrParts.length ? `<w:rPr>${rPrParts.join('')}</w:rPr>` : '';
-    return `<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr><w:r>${rPr}<w:t>${escapeXml(seg.text)}</w:t></w:r></w:p>`;
-  }).join('');
+    const rPr = rPrParts.length ? `<w:rPr>${rPrParts.join('')}</w:rPr>` : '<w:rPr></w:rPr>';
+    paragraphElements.push(`<w:p><w:pPr><w:pStyle w:val="Normal"/><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr><w:bidi w:val="0"/><w:jc w:val="left"/><w:rPr></w:rPr></w:pPr><w:r>${rPr}<w:t>${escapeXml(seg.text)}</w:t></w:r></w:p>`);
+  }
+
+  const paragraphs = paragraphElements.join('');
 
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
