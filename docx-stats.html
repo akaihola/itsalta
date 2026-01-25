@@ -1,212 +1,244 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>DOCX Quick Stats — Offline Demo</title>
-<link rel="stylesheet" href="assets/styles.css" />
-<style>
-  body {
-    margin: 0 !important;
-  }
-
-  .card {
-    max-width: none !important;
-    margin: 0 !important;
-    border-radius: 0 !important;
-    width: 100% !important;
-    box-sizing: border-box;
-  }
-
-  .table-container {
-    overflow-x: auto;
-    overflow-y: visible;
-    margin-top: 12px;
-    border: 1px solid #ddd;
-  }
-
-  table {
-    width: auto !important;
-    min-width: 100%;
-    font-size: 11px;
-    table-layout: auto;
-    border-collapse: collapse;
-
-    & th {
-      border: 1px solid #ddd;
-      background-color: #f5f5f5;
-      text-align: left;
-      font-weight: bold;
-      min-height: 60px;
-      position: relative;
-      white-space: nowrap;
-      font-size: 11px;
-      padding: 4px 6px !important;
-
-      &:first-child {
-        position: sticky;
-        left: 0;
-        z-index: 1;
-        border-right: 2px solid #ddd !important;
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>DOCX Quick Stats — Offline Demo</title>
+    <link rel="stylesheet" href="assets/styles.css" />
+    <style>
+      body {
+        margin: 0 !important;
       }
 
-      &:not(:first-child) {
+      .card {
+        max-width: none !important;
+        margin: 0 !important;
+        border-radius: 0 !important;
+        width: 100% !important;
+        box-sizing: border-box;
+      }
+
+      .table-container {
+        overflow-x: auto;
+        overflow-y: visible;
+        margin-top: 12px;
+        border: 1px solid #ddd;
+      }
+
+      table {
+        width: auto !important;
+        min-width: 100%;
+        font-size: 11px;
+        table-layout: auto;
+        border-collapse: collapse;
+
+        & th {
+          border: 1px solid #ddd;
+          background-color: #f5f5f5;
+          text-align: left;
+          font-weight: bold;
+          min-height: 60px;
+          position: relative;
+          white-space: nowrap;
+          font-size: 11px;
+          padding: 4px 6px !important;
+
+          &:first-child {
+            position: sticky;
+            left: 0;
+            z-index: 1;
+            border-right: 2px solid #ddd !important;
+          }
+
+          &:not(:first-child) {
+            white-space: pre;
+            word-break: keep-all;
+            overflow-wrap: normal;
+            min-width: max-content;
+          }
+        }
+
+        & td {
+          border: 1px solid #f0f0f0;
+          padding: 4px 6px !important;
+          vertical-align: top;
+        }
+      }
+
+      .group-end td {
+        border-bottom: 2px solid #ddd;
+      }
+
+      #color-segments h4 {
+        margin-bottom: 6px;
+      }
+
+      .paragraph-cell-wrapper {
+        padding: 4px 6px !important;
+        width: 300px;
+        position: sticky;
+        left: 0;
+        background: white;
+        z-index: 1;
+        border-right: 2px solid #ddd;
+        max-height: 120px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: normal;
+        word-wrap: break-word;
+      }
+
+      .combo-bar {
+        position: absolute;
+        bottom: 0;
+        right: 0;
+        width: 16px;
+        border-left: 1px solid #ddd;
+        border-top: 1px solid #ddd;
+        z-index: 0;
+      }
+
+      .combo-text {
+        position: relative;
+        z-index: 1;
         white-space: pre;
         word-break: keep-all;
         overflow-wrap: normal;
-        min-width: max-content;
+        font-weight: bold;
+        font-size: 11px;
       }
-    }
 
-    & td {
-      border: 1px solid #f0f0f0;
-      padding: 4px 6px !important;
-      vertical-align: top;
-    }
-  }
+      th.column-hidden {
+        opacity: 0.4;
+        background-color: #e0e0e0 !important;
+      }
 
-  .group-end td {
-    border-bottom: 2px solid #ddd;
-  }
+      th.column-hidden .combo-bar {
+        opacity: 0.3;
+      }
 
-  #color-segments h4 {
-    margin-bottom: 6px;
-  }
+      .row-hidden {
+        background-color: #ffb6c1 !important;
+        height: 0 !important;
+        line-height: 0 !important;
+        font-size: 0 !important;
+      }
 
-  .paragraph-cell-wrapper {
-    padding: 4px 6px !important;
-    width: 300px;
-    position: sticky;
-    left: 0;
-    background: white;
-    z-index: 1;
-    border-right: 2px solid #ddd;
-    max-height: 120px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: normal;
-    word-wrap: break-word;
-  }
+      .row-hidden td {
+        padding: 0 !important;
+        border: none !important;
+        visibility: hidden !important;
+      }
 
-  .combo-bar {
-    position: absolute;
-    bottom: 0;
-    right: 0;
-    width: 16px;
-    border-left: 1px solid #ddd;
-    border-top: 1px solid #ddd;
-    z-index: 0;
-  }
+      .colored-text {
+        padding: 2px 0;
+        border-radius: 2px;
+      }
 
-  .combo-text {
-    position: relative;
-    z-index: 1;
-    white-space: pre;
-    word-break: keep-all;
-    overflow-wrap: normal;
-    font-weight: bold;
-    font-size: 11px;
-  }
+      .paragraph-cell {
+        max-height: 120px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
 
-  th.column-hidden {
-    opacity: 0.4;
-    background-color: #e0e0e0 !important;
-  }
+      .info-row {
+        height: 0;
+        line-height: 0;
+        font-size: 0;
+      }
 
-  th.column-hidden .combo-bar {
-    opacity: 0.3;
-  }
+      .info-row td {
+        padding: 0 !important;
+        border: none !important;
+        vertical-align: top;
+        font-size: 11px;
+        line-height: normal;
+        padding-left: 6px !important;
+        padding-right: 6px !important;
+      }
 
-  .row-hidden {
-    background-color: #FFB6C1 !important;
-    height: 0 !important;
-    line-height: 0 !important;
-    font-size: 0 !important;
-  }
+      .info-row td.paragraph-cell-wrapper {
+        border-right: 2px solid #ddd !important;
+      }
 
-  .row-hidden td {
-    padding: 0 !important;
-    border: none !important;
-    visibility: hidden !important;
-  }
+      .download-docx {
+        display: block;
+        margin-top: 4px;
+        font-size: 10px;
+        color: #0066cc;
+        text-decoration: none;
+        cursor: pointer;
+      }
 
-  .colored-text {
-    padding: 2px 0;
-    border-radius: 2px;
-  }
+      .download-docx:hover {
+        text-decoration: underline;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <div class="nav-header">
+        <a href="index.html">&larr; Back to Tools</a>
+      </div>
+      <h1>DOCX Quick Stats — Offline demo</h1>
+      <div class="muted">
+        Drop or choose a <code>.docx</code> file. All work happens locally in
+        your browser.
+      </div>
 
-  .paragraph-cell {
-    max-height: 120px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
+      <div style="margin-top: 14px">
+        <input id="file" type="file" accept=".docx" />
+        <div id="message" class="muted small">No file selected</div>
+        <div id="progress" style="display: none"><i></i></div>
+      </div>
 
-  .info-row {
-    height: 0;
-    line-height: 0;
-    font-size: 0;
-  }
+      <div
+        id="result"
+        style="position: relative; margin-top: 18px; display: none"
+      >
+        <div
+          style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap"
+        >
+          <span class="badge" id="filename">?</span>
+          <div class="muted small" id="filesize"></div>
+        </div>
 
-  .info-row td {
-    padding: 0 !important;
-    border: none !important;
-    vertical-align: top;
-    font-size: 11px;
-    line-height: normal;
-    padding-left: 6px !important;
-    padding-right: 6px !important;
-  }
+        <div
+          id="question-filter"
+          style="
+            position: fixed;
+            top: 10px;
+            right: 10px;
+            background: white;
+            padding: 8px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            max-height: 200px;
+            overflow-y: auto;
+            z-index: 20;
+            display: none;
+            font-size: 12px;
+            line-height: 1.4;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+          "
+        ></div>
 
-  .info-row td.paragraph-cell-wrapper {
-    border-right: 2px solid #ddd !important;
-  }
+        <div id="color-segments" style="margin-top: 16px"></div>
+      </div>
 
-  .download-docx {
-    display: block;
-    margin-top: 4px;
-    font-size: 10px;
-    color: #0066cc;
-    text-decoration: none;
-    cursor: pointer;
-  }
-
-  .download-docx:hover {
-    text-decoration: underline;
-  }
-</style>
-</head>
-<body>
-<div class="card">
-  <h1>DOCX Quick Stats — Offline demo</h1>
-  <div class="muted">Drop or choose a <code>.docx</code> file. All work happens locally in your browser.</div>
-
-  <div style="margin-top:14px">
-    <input id="file" type="file" accept=".docx" />
-    <div id="message" class="muted small">No file selected</div>
-    <div id="progress" style="display:none"><i></i></div>
-  </div>
-
-  <div id="result" style="position: relative; margin-top:18px; display:none">
-    <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
-      <span class="badge" id="filename">?</span>
-      <div class="muted small" id="filesize"></div>
+      <p style="margin-top: 16px" class="muted small">
+        Note: This demo uses the browser's built-in decompression
+        (DecompressionStream). Chromium-based browsers (Chrome, Edge) support
+        this. If your browser doesn't, let me know and I'll produce a version
+        that embeds a pure-JS decompressor so it works everywhere.
+      </p>
     </div>
 
-    <div id="question-filter" style="position: fixed; top: 10px; right: 10px; background: white; padding: 8px; border: 1px solid #ddd; border-radius: 4px; max-height: 200px; overflow-y: auto; z-index: 20; display: none; font-size: 12px; line-height: 1.4; box-shadow: 0 2px 4px rgba(0,0,0,0.1);"></div>
-
-    <div id="color-segments" style="margin-top:16px"></div>
-  </div>
-
-  <p style="margin-top:16px" class="muted small">
-    Note: This demo uses the browser's built-in decompression (DecompressionStream). Chromium-based browsers (Chrome, Edge) support this. If your browser doesn't, let me know and I'll produce a version that embeds a pure-JS decompressor so it works everywhere.
-  </p>
-</div>
-
-<script src="js/docx-utils.js"></script>
-<script src="js/docx-writer.js"></script>
-<script>
-(() => {
-/*
+    <script src="js/docx-utils.js"></script>
+    <script src="js/docx-writer.js"></script>
+    <script>
+      (() => {
+        /*
   Approach:
    - Read uploaded .docx as ArrayBuffer.
    - Parse ZIP central/local file headers to find 'word/document.xml' and entries in 'word/media/'.
@@ -215,358 +247,457 @@
    - Detect highlight and custom color segments for display.
 */
 
-const fileInput = document.getElementById('file');
-const message = document.getElementById('message');
-const progress = document.getElementById('progress');
-const progbar = document.querySelector('#progress > i');
-const resultDiv = document.getElementById('result');
-const filenameBadge = document.getElementById('filename');
-const filesizeEl = document.getElementById('filesize');
-const colorSegmentsDiv = document.getElementById('color-segments');
+        const fileInput = document.getElementById("file");
+        const message = document.getElementById("message");
+        const progress = document.getElementById("progress");
+        const progbar = document.querySelector("#progress > i");
+        const resultDiv = document.getElementById("result");
+        const filenameBadge = document.getElementById("filename");
+        const filesizeEl = document.getElementById("filesize");
+        const colorSegmentsDiv = document.getElementById("color-segments");
 
-const {
-  humanBytes,
-  parseZip,
-  getFileData,
-  setProgress: updateProgress,
-  resetProgress,
-  showProgress
-} = window.DocxUtils;
+        const {
+          humanBytes,
+          parseZip,
+          getFileData,
+          setProgress: updateProgress,
+          resetProgress,
+          showProgress,
+        } = window.DocxUtils;
 
-fileInput.addEventListener('change', async (e) => {
-  const f = e.target.files?.[0];
-  if (!f) return;
-  const filenameWithoutExt = f.name.replace(/\.[^/.]+$/, "");
-  resetUI();
-  filenameBadge.textContent = f.name;
-  filesizeEl.textContent = humanBytes(f.size);
-  showProgress(progress);
+        fileInput.addEventListener("change", async (e) => {
+          const f = e.target.files?.[0];
+          if (!f) return;
+          const filenameWithoutExt = f.name.replace(/\.[^/.]+$/, "");
+          resetUI();
+          filenameBadge.textContent = f.name;
+          filesizeEl.textContent = humanBytes(f.size);
+          showProgress(progress);
 
-  try {
-    message.textContent = 'Reading file...';
-    await updateProgress(progbar, 20);
-    const ab = await f.arrayBuffer();
+          try {
+            message.textContent = "Reading file...";
+            await updateProgress(progbar, 20);
+            const ab = await f.arrayBuffer();
 
-    message.textContent = 'Parsing ZIP...';
-    await updateProgress(progbar, 35);
-    const zip = parseZip(ab);
+            message.textContent = "Parsing ZIP...";
+            await updateProgress(progbar, 35);
+            const zip = parseZip(ab);
 
-    const docEntry = zip.files.find(f => f.name === 'word/document.xml');
-    if (!docEntry) throw new Error('Could not find word/document.xml — not a valid docx?');
+            const docEntry = zip.files.find(
+              (f) => f.name === "word/document.xml",
+            );
+            if (!docEntry)
+              throw new Error(
+                "Could not find word/document.xml — not a valid docx?",
+              );
 
-    message.textContent = 'Inflating document.xml...';
-    await updateProgress(progbar, 50);
-    const docBytes = await getFileData(ab, docEntry);
+            message.textContent = "Inflating document.xml...";
+            await updateProgress(progbar, 50);
+            const docBytes = await getFileData(ab, docEntry);
 
-    await updateProgress(progbar, 70);
-    const docXml = new TextDecoder('utf-8').decode(docBytes);
+            await updateProgress(progbar, 70);
+            const docXml = new TextDecoder("utf-8").decode(docBytes);
 
-    message.textContent = 'Analyzing document...';
-    await updateProgress(progbar, 80);
-    const doc = new DOMParser().parseFromString(docXml, 'application/xml');
-    const colorSegments = findFormattedSegments(doc);
+            message.textContent = "Analyzing document...";
+            await updateProgress(progbar, 80);
+            const doc = new DOMParser().parseFromString(
+              docXml,
+              "application/xml",
+            );
+            const colorSegments = findFormattedSegments(doc);
 
-    await updateProgress(progbar, 95);
-    resultDiv.style.display = 'block';
-    const filteredSegments = colorSegments.filter(seg => seg.questionNum !== null);
-    renderSegments(colorSegmentsDiv, 'Colored text segments', filteredSegments, filenameWithoutExt);
-    message.textContent = 'Done.';
-    await updateProgress(progbar, 100);
-  } catch (err) {
-    console.error(err);
-    message.innerHTML = `<span class="error">Error:</span> ${err.message || String(err)}`;
-  } finally {
-    setTimeout(() => resetProgress(progress, progbar), 600);
-  }
-});
+            await updateProgress(progbar, 95);
+            resultDiv.style.display = "block";
+            const filteredSegments = colorSegments.filter(
+              (seg) => seg.questionNum !== null,
+            );
+            renderSegments(
+              colorSegmentsDiv,
+              "Colored text segments",
+              filteredSegments,
+              filenameWithoutExt,
+            );
+            message.textContent = "Done.";
+            await updateProgress(progbar, 100);
+          } catch (err) {
+            console.error(err);
+            message.innerHTML = `<span class="error">Error:</span> ${err.message || String(err)}`;
+          } finally {
+            setTimeout(() => resetProgress(progress, progbar), 600);
+          }
+        });
 
-function resetUI(){
-  resultDiv.style.display='none';
-  colorSegmentsDiv.innerHTML='';
-  message.textContent='No file selected';
-  resetProgress(progress, progbar);
-}
-
-
-function wordColorToCSS(wordColor) {
-  if (!wordColor) return null;
-  const c = wordColor.toLowerCase();
-  if (/^[0-9a-f]{6}$/i.test(c)) return `#${c}`;
-  const map = {
-    yellow: '#FFFF00', green: '#00FF00', cyan: '#00FFFF', magenta: '#FF00FF',
-    blue: '#0000FF', red: '#FF0000', darkblue: '#00008B', darkcyan: '#008B8B',
-    darkgreen: '#006400', darkmagenta: '#8B008B', darkred: '#8B0000',
-    darkyellow: '#808000', darkgray: '#A9A9A9', lightgray: '#D3D3D3',
-    black: '#000000', white: '#FFFFFF'
-  };
-  return map[c] ?? null;
-}
-
-
-
-function truncate(text, maxLen) {
-  return typeof text === 'string' && text.length > maxLen ? text.slice(0, maxLen) + '...' : text;
-}
-
-function calculateTextStats(text) {
-  const trimmed = text.trim();
-  const words = trimmed.split(/\s+/).filter(w => w.length > 0).length;
-  const chars = trimmed.length;
-  return { words, chars };
-}
-
-function buildQuestionFilter(segments, filterDiv) {
-  if (!filterDiv) return null;
-  const uniqueQuestions = new Map(segments.filter(s => s.questionNum && s.questionText).map(s => [s.questionNum, s.questionText]));
-
-  if (!uniqueQuestions.size) {
-    filterDiv.style.display = 'none';
-    return null;
-  }
-
-  filterDiv.style.display = 'block';
-  filterDiv.innerHTML = Array.from(uniqueQuestions, ([num, text]) =>
-    `<div style="margin-bottom:4px"><input type="checkbox" checked data-question-num="${num}"><label style="margin-left:4px;cursor:pointer">Q${num}: ${truncate(text, 50)}</label></div>`
-  ).join('');
-
-  return filterDiv.querySelectorAll('input[type="checkbox"]');
-}
-
-function calcStats(segments) {
-  const map = new Map();
-  for (const seg of segments) {
-    const stats = calculateTextStats(seg.text);
-    const existing = map.get(seg.key);
-    map.set(seg.key, existing
-      ? { ...existing, entries: existing.entries + 1, words: existing.words + stats.words, chars: existing.chars + stats.chars }
-      : { key: seg.key, fg: seg.foreground, bg: seg.background, entries: 1, words: stats.words, chars: stats.chars }
-    );
-  }
-  return Array.from(map.values());
-}
-
-function buildTableWithData(segments, filename) {
-  const combos = calcStats(segments);
-  const totals = combos.reduce((acc, c) => ({ entries: acc.entries + c.entries, words: acc.words + c.words, chars: acc.chars + c.chars }), { entries: 0, words: 0, chars: 0 });
-  const hiddenColumns = new Set();
-
-  const table = document.createElement('table');
-  table.innerHTML = `<thead><tr><th>Question</th><th>Paragraph</th>${combos.map((c, index) => {
-    const ePct = Math.round((c.entries / totals.entries) * 100) || 0;
-    const wPct = Math.round((c.words / totals.words) * 100) || 0;
-    const cPct = Math.round((c.chars / totals.chars) * 100) || 0;
-    return `<th class="color-${index + 1}" data-column-key="${c.key}" data-column-index="${index}" style="cursor:pointer" title="Percentages: entries ${ePct}%, words ${wPct}%, chars ${cPct}%"><div class="combo-bar" style="background-color:${c.bg || '#ffffff'};height:${wPct}%"></div><div class="combo-text">${c.entries} entries (${ePct}%)\n${c.words} words (${wPct}%)\n${c.chars} chars (${cPct}%)</div><a href="#" class="download-docx" data-column-key="${c.key}" data-column-index="${index}">Download .docx</a></th>`;
-  }).join('')}</tr></thead><tbody></tbody>`;
-
-  table._hiddenColumns = hiddenColumns;
-  table._combos = combos;
-
-  const paraMap = Object.groupBy(segments, seg => seg.paragraph);
-
-  const tbody = table.querySelector('tbody');
-  const headerRow = table.querySelector('thead tr');
-
-  // Add filename column header if needed
-  if (filename) {
-    const thF = document.createElement('th');
-    thF.textContent = 'Filename';
-    headerRow.insertBefore(thF, headerRow.firstChild);
-  }
-
-  const paraGroups = Object.entries(paraMap).filter(([, segs]) => segs[0].questionNum);
-
-  paraGroups.forEach(([para, segs]) => {
-    // Create info row for this paragraph group (zero-height row with Question and Paragraph cells)
-    const infoRow = tbody.insertRow();
-    infoRow.className = 'info-row';
-    infoRow.dataset.questionNum = String(segs[0].questionNum || '');
-    infoRow.dataset.paraGroup = para;
-
-    const rowSpan = segs.length + 1; // +1 to include the info row itself
-
-    if (filename) {
-      // Empty cell for filename column (will be spanned by master filename cell)
-      const tdF = infoRow.insertCell();
-      tdF.style.display = 'none';
-    }
-
-    const tdQ = infoRow.insertCell();
-    tdQ.textContent = segs[0].questionNum || '';
-    tdQ.title = segs[0].questionText || '';
-    tdQ.rowSpan = rowSpan;
-
-    const tdP = infoRow.insertCell();
-    tdP.className = 'paragraph-cell-wrapper';
-    tdP.textContent = para || '(empty paragraph)';
-    tdP.rowSpan = rowSpan;
-
-    // Empty cells for color columns
-    combos.forEach(() => infoRow.insertCell());
-
-    // Create data rows for each segment
-    segs.forEach((seg, i) => {
-      const row = tbody.insertRow();
-      row.dataset.questionNum = String(seg.questionNum || '');
-      row.dataset.paraGroup = para;
-      row._seg = seg;
-
-      // Empty cells for Question and Paragraph (spanned by info row)
-      // No cells needed here - they're spanned from the info row
-
-      combos.forEach((c, index) => {
-        const td = row.insertCell();
-        td.className = `color-${index + 1}`;
-        if (seg.key === c.key) {
-          const fg = wordColorToCSS(seg.foreground);
-          const bg = wordColorToCSS(seg.background);
-          td.innerHTML = `<span${fg ? ` style="color:${fg}"` : ''}${bg ? ` class="colored-text" style="${fg ? `color:${fg};` : ''}background-color:${bg}"` : ''}>${seg.text}</span>`;
+        function resetUI() {
+          resultDiv.style.display = "none";
+          colorSegmentsDiv.innerHTML = "";
+          message.textContent = "No file selected";
+          resetProgress(progress, progbar);
         }
-      });
 
-      if (i === segs.length - 1) row.className = 'group-end';
-    });
-  });
+        function wordColorToCSS(wordColor) {
+          if (!wordColor) return null;
+          const c = wordColor.toLowerCase();
+          if (/^[0-9a-f]{6}$/i.test(c)) return `#${c}`;
+          const map = {
+            yellow: "#FFFF00",
+            green: "#00FF00",
+            cyan: "#00FFFF",
+            magenta: "#FF00FF",
+            blue: "#0000FF",
+            red: "#FF0000",
+            darkblue: "#00008B",
+            darkcyan: "#008B8B",
+            darkgreen: "#006400",
+            darkmagenta: "#8B008B",
+            darkred: "#8B0000",
+            darkyellow: "#808000",
+            darkgray: "#A9A9A9",
+            lightgray: "#D3D3D3",
+            black: "#000000",
+            white: "#FFFFFF",
+          };
+          return map[c] ?? null;
+        }
 
-  // Insert filename cell spanning all rows
-  if (filename && tbody.rows.length > 0) {
-    const firstInfoRow = tbody.rows[0];
-    const tdF = document.createElement('td');
-    tdF.textContent = filename;
-    tdF.rowSpan = tbody.rows.length;
-    firstInfoRow.insertBefore(tdF, firstInfoRow.firstChild);
-    // Remove the hidden placeholder cell
-    firstInfoRow.deleteCell(1);
-  }
+        function truncate(text, maxLen) {
+          return typeof text === "string" && text.length > maxLen
+            ? text.slice(0, maxLen) + "..."
+            : text;
+        }
 
-  return { table, headerRow };
-}
+        function calculateTextStats(text) {
+          const trimmed = text.trim();
+          const words = trimmed.split(/\s+/).filter((w) => w.length > 0).length;
+          const chars = trimmed.length;
+          return { words, chars };
+        }
 
-function renderSegments(container, title, segments, filename = '') {
-  if (!segments?.length) {
-    container.innerHTML = `<h4>${title}</h4><p class="muted small">No colored text segments detected.</p>`;
-    return;
-  }
+        function buildQuestionFilter(segments, filterDiv) {
+          if (!filterDiv) return null;
+          const uniqueQuestions = new Map(
+            segments
+              .filter((s) => s.questionNum && s.questionText)
+              .map((s) => [s.questionNum, s.questionText]),
+          );
 
-  const filterDiv = document.getElementById('question-filter');
-  const checkboxes = buildQuestionFilter(segments, filterDiv);
-  const { table, headerRow } = buildTableWithData(segments, filename);
-  const hiddenColumns = table._hiddenColumns;
-  const combos = table._combos;
+          if (!uniqueQuestions.size) {
+            filterDiv.style.display = "none";
+            return null;
+          }
 
-  container.innerHTML = `<h4>${title}</h4><div class="table-container"></div>`;
-  container.querySelector('.table-container').appendChild(table);
+          filterDiv.style.display = "block";
+          filterDiv.innerHTML = Array.from(
+            uniqueQuestions,
+            ([num, text]) =>
+              `<div style="margin-bottom:4px"><input type="checkbox" checked data-question-num="${num}"><label style="margin-left:4px;cursor:pointer">Q${num}: ${truncate(text, 50)}</label></div>`,
+          ).join("");
 
-  function updateRowVisibility() {
-    const checkedQs = checkboxes
-      ? new Set(Array.from(checkboxes).filter(cb => cb.checked).map(cb => cb.dataset.questionNum))
-      : new Set();
-    const visibleSegs = [];
-    const visibleParaGroups = new Set();
+          return filterDiv.querySelectorAll('input[type="checkbox"]');
+        }
 
-    // First pass: determine visibility of data rows
-    Array.from(table.tBodies[0].rows).forEach(row => {
-      if (row.classList.contains('info-row')) return;
-      const questionVisible = !checkedQs.size || checkedQs.has(row.dataset.questionNum);
-      const seg = row._seg;
-      const columnVisible = !hiddenColumns.size || !hiddenColumns.has(seg?.key);
-      const visible = questionVisible && columnVisible;
-      row.classList.toggle('row-hidden', !visible);
-      if (visible && seg) {
-        visibleSegs.push(seg);
-        visibleParaGroups.add(row.dataset.paraGroup);
-      }
-    });
+        function calcStats(segments) {
+          const map = new Map();
+          for (const seg of segments) {
+            const stats = calculateTextStats(seg.text);
+            const existing = map.get(seg.key);
+            map.set(
+              seg.key,
+              existing
+                ? {
+                    ...existing,
+                    entries: existing.entries + 1,
+                    words: existing.words + stats.words,
+                    chars: existing.chars + stats.chars,
+                  }
+                : {
+                    key: seg.key,
+                    fg: seg.foreground,
+                    bg: seg.background,
+                    entries: 1,
+                    words: stats.words,
+                    chars: stats.chars,
+                  },
+            );
+          }
+          return Array.from(map.values());
+        }
 
-    // Second pass: show/hide info rows based on whether any data rows in their group are visible
-    Array.from(table.tBodies[0].rows).forEach(row => {
-      if (!row.classList.contains('info-row')) return;
-      const visible = visibleParaGroups.has(row.dataset.paraGroup);
-      row.classList.toggle('row-hidden', !visible);
-    });
+        function buildTableWithData(segments, filename) {
+          const combos = calcStats(segments);
+          const totals = combos.reduce(
+            (acc, c) => ({
+              entries: acc.entries + c.entries,
+              words: acc.words + c.words,
+              chars: acc.chars + c.chars,
+            }),
+            { entries: 0, words: 0, chars: 0 },
+          );
+          const hiddenColumns = new Set();
 
-    const stats = calcStats(visibleSegs);
-    const totals = stats.reduce((acc, c) => ({ entries: acc.entries + c.entries, words: acc.words + c.words, chars: acc.chars + c.chars }), { entries: 0, words: 0, chars: 0 });
+          const table = document.createElement("table");
+          table.innerHTML = `<thead><tr><th>Question</th><th>Paragraph</th>${combos
+            .map((c, index) => {
+              const ePct = Math.round((c.entries / totals.entries) * 100) || 0;
+              const wPct = Math.round((c.words / totals.words) * 100) || 0;
+              const cPct = Math.round((c.chars / totals.chars) * 100) || 0;
+              return `<th class="color-${index + 1}" data-column-key="${c.key}" data-column-index="${index}" style="cursor:pointer" title="Percentages: entries ${ePct}%, words ${wPct}%, chars ${cPct}%"><div class="combo-bar" style="background-color:${c.bg || "#ffffff"};height:${wPct}%"></div><div class="combo-text">${c.entries} entries (${ePct}%)\n${c.words} words (${wPct}%)\n${c.chars} chars (${cPct}%)</div><a href="#" class="download-docx" data-column-key="${c.key}" data-column-index="${index}">Download .docx</a></th>`;
+            })
+            .join("")}</tr></thead><tbody></tbody>`;
 
-    combos.forEach((c, idx) => {
-      const th = headerRow.children[(filename ? 3 : 2) + idx];
-      const stat = stats.find(s => s.key === c.key) || { entries: 0, words: 0, chars: 0 };
-      const ePct = Math.round((stat.entries / totals.entries) * 100) || 0;
-      const wPct = Math.round((stat.words / totals.words) * 100) || 0;
-      const cPct = Math.round((stat.chars / totals.chars) * 100) || 0;
-      th.title = `Percentages: entries ${ePct}%, words ${wPct}%, chars ${cPct}%`;
-      th.querySelector('.combo-bar').style.height = `${wPct}%`;
-      th.querySelector('.combo-text').textContent = `${stat.entries} entries (${ePct}%)\n${stat.words} words (${wPct}%)\n${stat.chars} chars (${cPct}%)`;
-    });
-  }
+          table._hiddenColumns = hiddenColumns;
+          table._combos = combos;
 
-  // Add click handlers to color column headers (for toggling visibility)
-  combos.forEach((c, idx) => {
-    const th = headerRow.children[(filename ? 3 : 2) + idx];
-    th.addEventListener('click', (e) => {
-      // Don't toggle visibility if clicking the download link
-      if (e.target.classList.contains('download-docx')) return;
-      if (hiddenColumns.has(c.key)) {
-        hiddenColumns.delete(c.key);
-        th.classList.remove('column-hidden');
-      } else {
-        hiddenColumns.add(c.key);
-        th.classList.add('column-hidden');
-      }
-      updateRowVisibility();
-    });
+          const paraMap = Object.groupBy(segments, (seg) => seg.paragraph);
 
-    // Add click handler for download link
-    const downloadLink = th.querySelector('.download-docx');
-    if (downloadLink) {
-      downloadLink.addEventListener('click', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        downloadColumnDocx(segments, c.key, filename || 'document', idx);
-      });
-    }
-  });
+          const tbody = table.querySelector("tbody");
+          const headerRow = table.querySelector("thead tr");
 
-  if (checkboxes) {
-    filterDiv.addEventListener('change', updateRowVisibility);
-  }
-}
+          // Add filename column header if needed
+          if (filename) {
+            const thF = document.createElement("th");
+            thF.textContent = "Filename";
+            headerRow.insertBefore(thF, headerRow.firstChild);
+          }
 
-function gatherRuns(doc){
-  const runs = Array.from(doc.getElementsByTagName('w:r'));
-  return runs.length ? runs : Array.from(doc.getElementsByTagName('*')).filter(n => n.localName === 'r');
-}
+          const paraGroups = Object.entries(paraMap).filter(
+            ([, segs]) => segs[0].questionNum,
+          );
 
-function getChild(node, localName){
-  if (!node) return null;
-  for (const child of node.childNodes){
-    if (child.nodeType === 1 && child.localName === localName) return child;
-  }
-  return null;
-}
+          paraGroups.forEach(([para, segs]) => {
+            // Create info row for this paragraph group (zero-height row with Question and Paragraph cells)
+            const infoRow = tbody.insertRow();
+            infoRow.className = "info-row";
+            infoRow.dataset.questionNum = String(segs[0].questionNum || "");
+            infoRow.dataset.paraGroup = para;
 
-function getVal(parent, childLocalName){
-  const child = getChild(parent, childLocalName);
-  return child ? (child.getAttribute('w:val') || child.getAttribute('val')) : null;
-}
+            const rowSpan = segs.length + 1; // +1 to include the info row itself
 
-function getRunText(run){
-  const textNodes = Array.from(run.getElementsByTagName('w:t'));
-  return textNodes.length ? textNodes.map(n => n.textContent || '').join('') : '';
-}
+            if (filename) {
+              // Empty cell for filename column (will be spanned by master filename cell)
+              const tdF = infoRow.insertCell();
+              tdF.style.display = "none";
+            }
 
-function getParagraphText(paraOrRun){
-  let para = paraOrRun.localName === 'p' ? paraOrRun : paraOrRun.parentNode;
-  while (para && para.localName !== 'p') para = para.parentNode;
-  if (!para) return '';
+            const tdQ = infoRow.insertCell();
+            tdQ.textContent = segs[0].questionNum || "";
+            tdQ.title = segs[0].questionText || "";
+            tdQ.rowSpan = rowSpan;
 
-  const runs = Array.from(para.getElementsByTagName('w:r'));
-  if (!runs.length) runs.push(...Array.from(para.getElementsByTagName('*')).filter(n => n.localName === 'r'));
-  return runs.map(r => getRunText(r)).join('').replace(/\s+/g, ' ').trim();
-}
+            const tdP = infoRow.insertCell();
+            tdP.className = "paragraph-cell-wrapper";
+            tdP.textContent = para || "(empty paragraph)";
+            tdP.rowSpan = rowSpan;
 
-// Minimal DOCX template parts for creating new documents
-const DOCX_TEMPLATE = {
-  '[Content_Types].xml': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+            // Empty cells for color columns
+            combos.forEach(() => infoRow.insertCell());
+
+            // Create data rows for each segment
+            segs.forEach((seg, i) => {
+              const row = tbody.insertRow();
+              row.dataset.questionNum = String(seg.questionNum || "");
+              row.dataset.paraGroup = para;
+              row._seg = seg;
+
+              // Empty cells for Question and Paragraph (spanned by info row)
+              // No cells needed here - they're spanned from the info row
+
+              combos.forEach((c, index) => {
+                const td = row.insertCell();
+                td.className = `color-${index + 1}`;
+                if (seg.key === c.key) {
+                  const fg = wordColorToCSS(seg.foreground);
+                  const bg = wordColorToCSS(seg.background);
+                  td.innerHTML = `<span${fg ? ` style="color:${fg}"` : ""}${bg ? ` class="colored-text" style="${fg ? `color:${fg};` : ""}background-color:${bg}"` : ""}>${seg.text}</span>`;
+                }
+              });
+
+              if (i === segs.length - 1) row.className = "group-end";
+            });
+          });
+
+          // Insert filename cell spanning all rows
+          if (filename && tbody.rows.length > 0) {
+            const firstInfoRow = tbody.rows[0];
+            const tdF = document.createElement("td");
+            tdF.textContent = filename;
+            tdF.rowSpan = tbody.rows.length;
+            firstInfoRow.insertBefore(tdF, firstInfoRow.firstChild);
+            // Remove the hidden placeholder cell
+            firstInfoRow.deleteCell(1);
+          }
+
+          return { table, headerRow };
+        }
+
+        function renderSegments(container, title, segments, filename = "") {
+          if (!segments?.length) {
+            container.innerHTML = `<h4>${title}</h4><p class="muted small">No colored text segments detected.</p>`;
+            return;
+          }
+
+          const filterDiv = document.getElementById("question-filter");
+          const checkboxes = buildQuestionFilter(segments, filterDiv);
+          const { table, headerRow } = buildTableWithData(segments, filename);
+          const hiddenColumns = table._hiddenColumns;
+          const combos = table._combos;
+
+          container.innerHTML = `<h4>${title}</h4><div class="table-container"></div>`;
+          container.querySelector(".table-container").appendChild(table);
+
+          function updateRowVisibility() {
+            const checkedQs = checkboxes
+              ? new Set(
+                  Array.from(checkboxes)
+                    .filter((cb) => cb.checked)
+                    .map((cb) => cb.dataset.questionNum),
+                )
+              : new Set();
+            const visibleSegs = [];
+            const visibleParaGroups = new Set();
+
+            // First pass: determine visibility of data rows
+            Array.from(table.tBodies[0].rows).forEach((row) => {
+              if (row.classList.contains("info-row")) return;
+              const questionVisible =
+                !checkedQs.size || checkedQs.has(row.dataset.questionNum);
+              const seg = row._seg;
+              const columnVisible =
+                !hiddenColumns.size || !hiddenColumns.has(seg?.key);
+              const visible = questionVisible && columnVisible;
+              row.classList.toggle("row-hidden", !visible);
+              if (visible && seg) {
+                visibleSegs.push(seg);
+                visibleParaGroups.add(row.dataset.paraGroup);
+              }
+            });
+
+            // Second pass: show/hide info rows based on whether any data rows in their group are visible
+            Array.from(table.tBodies[0].rows).forEach((row) => {
+              if (!row.classList.contains("info-row")) return;
+              const visible = visibleParaGroups.has(row.dataset.paraGroup);
+              row.classList.toggle("row-hidden", !visible);
+            });
+
+            const stats = calcStats(visibleSegs);
+            const totals = stats.reduce(
+              (acc, c) => ({
+                entries: acc.entries + c.entries,
+                words: acc.words + c.words,
+                chars: acc.chars + c.chars,
+              }),
+              { entries: 0, words: 0, chars: 0 },
+            );
+
+            combos.forEach((c, idx) => {
+              const th = headerRow.children[(filename ? 3 : 2) + idx];
+              const stat = stats.find((s) => s.key === c.key) || {
+                entries: 0,
+                words: 0,
+                chars: 0,
+              };
+              const ePct =
+                Math.round((stat.entries / totals.entries) * 100) || 0;
+              const wPct = Math.round((stat.words / totals.words) * 100) || 0;
+              const cPct = Math.round((stat.chars / totals.chars) * 100) || 0;
+              th.title = `Percentages: entries ${ePct}%, words ${wPct}%, chars ${cPct}%`;
+              th.querySelector(".combo-bar").style.height = `${wPct}%`;
+              th.querySelector(".combo-text").textContent =
+                `${stat.entries} entries (${ePct}%)\n${stat.words} words (${wPct}%)\n${stat.chars} chars (${cPct}%)`;
+            });
+          }
+
+          // Add click handlers to color column headers (for toggling visibility)
+          combos.forEach((c, idx) => {
+            const th = headerRow.children[(filename ? 3 : 2) + idx];
+            th.addEventListener("click", (e) => {
+              // Don't toggle visibility if clicking the download link
+              if (e.target.classList.contains("download-docx")) return;
+              if (hiddenColumns.has(c.key)) {
+                hiddenColumns.delete(c.key);
+                th.classList.remove("column-hidden");
+              } else {
+                hiddenColumns.add(c.key);
+                th.classList.add("column-hidden");
+              }
+              updateRowVisibility();
+            });
+
+            // Add click handler for download link
+            const downloadLink = th.querySelector(".download-docx");
+            if (downloadLink) {
+              downloadLink.addEventListener("click", (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                downloadColumnDocx(
+                  segments,
+                  c.key,
+                  filename || "document",
+                  idx,
+                );
+              });
+            }
+          });
+
+          if (checkboxes) {
+            filterDiv.addEventListener("change", updateRowVisibility);
+          }
+        }
+
+        function gatherRuns(doc) {
+          const runs = Array.from(doc.getElementsByTagName("w:r"));
+          return runs.length
+            ? runs
+            : Array.from(doc.getElementsByTagName("*")).filter(
+                (n) => n.localName === "r",
+              );
+        }
+
+        function getChild(node, localName) {
+          if (!node) return null;
+          for (const child of node.childNodes) {
+            if (child.nodeType === 1 && child.localName === localName)
+              return child;
+          }
+          return null;
+        }
+
+        function getVal(parent, childLocalName) {
+          const child = getChild(parent, childLocalName);
+          return child
+            ? child.getAttribute("w:val") || child.getAttribute("val")
+            : null;
+        }
+
+        function getRunText(run) {
+          const textNodes = Array.from(run.getElementsByTagName("w:t"));
+          return textNodes.length
+            ? textNodes.map((n) => n.textContent || "").join("")
+            : "";
+        }
+
+        function getParagraphText(paraOrRun) {
+          let para =
+            paraOrRun.localName === "p" ? paraOrRun : paraOrRun.parentNode;
+          while (para && para.localName !== "p") para = para.parentNode;
+          if (!para) return "";
+
+          const runs = Array.from(para.getElementsByTagName("w:r"));
+          if (!runs.length)
+            runs.push(
+              ...Array.from(para.getElementsByTagName("*")).filter(
+                (n) => n.localName === "r",
+              ),
+            );
+          return runs
+            .map((r) => getRunText(r))
+            .join("")
+            .replace(/\s+/g, " ")
+            .trim();
+        }
+
+        // Minimal DOCX template parts for creating new documents
+        const DOCX_TEMPLATE = {
+          "[Content_Types].xml": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
   <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
   <Default Extension="xml" ContentType="application/xml"/>
@@ -575,18 +706,18 @@ const DOCX_TEMPLATE = {
   <Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>
 </Types>`,
 
-  '_rels/.rels': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+          "_rels/.rels": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
   <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
 </Relationships>`,
 
-  'word/_rels/document.xml.rels': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+          "word/_rels/document.xml.rels": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
   <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/>
   <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
 </Relationships>`,
 
-  'word/numbering.xml': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+          "word/numbering.xml": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:w15="http://schemas.microsoft.com/office/word/2012/wordml" xmlns:w16cid="http://schemas.microsoft.com/office/word/2016/wordml/cid">
   <w:abstractNum w:abstractNumId="0" w15:restartNumberingAfterBreak="0">
     <w:nsid w:val="070329EF"/>
@@ -616,7 +747,7 @@ const DOCX_TEMPLATE = {
   <w:num w:numId="3" w16cid:durableId="1224876187"><w:abstractNumId w:val="0"/></w:num>
 </w:numbering>`,
 
-  'word/styles.xml': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+          "word/styles.xml": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
   <w:style w:type="paragraph" w:default="1" w:styleId="Normal">
     <w:name w:val="Normal"/>
@@ -671,279 +802,333 @@ const DOCX_TEMPLATE = {
   </w:style>
 </w:styles>`,
 
-  'word/document.xml': '' // Placeholder, will be replaced
-};
+          "word/document.xml": "", // Placeholder, will be replaced
+        };
 
-function escapeXml(str) {
-  return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
-}
+        function escapeXml(str) {
+          return str
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&apos;");
+        }
 
-function buildBulletDocumentXml(segments) {
-  const paragraphElements = [];
-  let lastQuestionNum = null;
-  let nextNumId = 2;
-  const questionNumIds = {};
+        function buildBulletDocumentXml(segments) {
+          const paragraphElements = [];
+          let lastQuestionNum = null;
+          let nextNumId = 2;
+          const questionNumIds = {};
 
-  const colorToHex = (color) => {
-    if (!color) return null;
-    const c = color.toLowerCase();
-    if (/^#?[0-9a-f]{6}$/i.test(c)) {
-      return c.replace(/^#/, '').toUpperCase();
-    }
-    const colorMap = {
-      yellow: 'FFFF00', green: '00FF00', cyan: '00FFFF', magenta: 'FF00FF',
-      blue: '0000FF', red: 'FF0000', darkblue: '00008B', darkcyan: '008B8B',
-      darkgreen: '006400', darkmagenta: '8B008B', darkred: '8B0000',
-      darkyellow: '808000', darkgray: 'A9A9A9', lightgray: 'D3D3D3',
-      black: '000000', white: 'FFFFFF'
-    };
-    return colorMap[c] ?? null;
-  };
+          const colorToHex = (color) => {
+            if (!color) return null;
+            const c = color.toLowerCase();
+            if (/^#?[0-9a-f]{6}$/i.test(c)) {
+              return c.replace(/^#/, "").toUpperCase();
+            }
+            const colorMap = {
+              yellow: "FFFF00",
+              green: "00FF00",
+              cyan: "00FFFF",
+              magenta: "FF00FF",
+              blue: "0000FF",
+              red: "FF0000",
+              darkblue: "00008B",
+              darkcyan: "008B8B",
+              darkgreen: "006400",
+              darkmagenta: "8B008B",
+              darkred: "8B0000",
+              darkyellow: "808000",
+              darkgray: "A9A9A9",
+              lightgray: "D3D3D3",
+              black: "000000",
+              white: "FFFFFF",
+            };
+            return colorMap[c] ?? null;
+          };
 
-  const genParaId = () => Math.random().toString(16).substring(2, 10).toUpperCase().padEnd(8, '0');
+          const genParaId = () =>
+            Math.random()
+              .toString(16)
+              .substring(2, 10)
+              .toUpperCase()
+              .padEnd(8, "0");
 
-  for (const seg of segments) {
-    // Add question subheading if this is a new question
-    if (seg.questionNum && seg.questionNum !== lastQuestionNum) {
-      lastQuestionNum = seg.questionNum;
-      const headingText = `${seg.questionNum}. ${seg.questionText || ''}`.trim();
-      const paraId = genParaId();
-      const textId = genParaId();
-      paragraphElements.push(`<w:p w14:paraId="${paraId}" w14:textId="${textId}" w:rsidR="005C00AF" w:rsidRDefault="005F735E" w:rsidP="005F735E"><w:pPr><w:pStyle w:val="Otsikko3"/></w:pPr><w:r><w:t xml:space="preserve">${seg.questionNum}. </w:t></w:r><w:r w:rsidRPr="005F735E"><w:t>${escapeXml(seg.questionText || '')}</w:t></w:r></w:p>`);
+          for (const seg of segments) {
+            // Add question subheading if this is a new question
+            if (seg.questionNum && seg.questionNum !== lastQuestionNum) {
+              lastQuestionNum = seg.questionNum;
+              const headingText =
+                `${seg.questionNum}. ${seg.questionText || ""}`.trim();
+              const paraId = genParaId();
+              const textId = genParaId();
+              paragraphElements.push(
+                `<w:p w14:paraId="${paraId}" w14:textId="${textId}" w:rsidR="005C00AF" w:rsidRDefault="005F735E" w:rsidP="005F735E"><w:pPr><w:pStyle w:val="Otsikko3"/></w:pPr><w:r><w:t xml:space="preserve">${seg.questionNum}. </w:t></w:r><w:r w:rsidRPr="005F735E"><w:t>${escapeXml(seg.questionText || "")}</w:t></w:r></w:p>`,
+              );
 
-      // Assign a unique numId for this question's list
-      if (!questionNumIds[seg.questionNum]) {
-        questionNumIds[seg.questionNum] = nextNumId++;
-      }
-    }
+              // Assign a unique numId for this question's list
+              if (!questionNumIds[seg.questionNum]) {
+                questionNumIds[seg.questionNum] = nextNumId++;
+              }
+            }
 
-    const numId = questionNumIds[seg.questionNum] || '2';
-    const rPrParts = [];
-    const fgColor = colorToHex(seg.foreground);
-    const bgColor = colorToHex(seg.background);
+            const numId = questionNumIds[seg.questionNum] || "2";
+            const rPrParts = [];
+            const fgColor = colorToHex(seg.foreground);
+            const bgColor = colorToHex(seg.background);
 
-    // If we have a background color but no foreground, use black text (Word default)
-    const finalFgColor = bgColor && !fgColor ? '000000' : fgColor;
+            // If we have a background color but no foreground, use black text (Word default)
+            const finalFgColor = bgColor && !fgColor ? "000000" : fgColor;
 
-    if (finalFgColor) {
-      rPrParts.push(`<w:color w:val="${finalFgColor}"/>`);
-    }
-    if (bgColor) {
-      rPrParts.push(`<w:shd w:fill="${bgColor}" w:val="clear"/>`);
-    }
-    const rPr = rPrParts.length ? `<w:rPr>${rPrParts.join('')}</w:rPr>` : '<w:rPr></w:rPr>';
-    const paraId = genParaId();
-    const textId = genParaId();
-    paragraphElements.push(`<w:p w14:paraId="${paraId}" w14:textId="${textId}" w:rsidR="005F735E" w:rsidRDefault="005F735E" w:rsidP="005F735E"><w:pPr><w:pStyle w:val="Luettelokappale"/><w:numPr><w:ilvl w:val="0"/><w:numId w:val="${numId}"/></w:numPr></w:pPr><w:r>${rPr}<w:t>${escapeXml(seg.text)}</w:t></w:r></w:p>`);
-  }
+            if (finalFgColor) {
+              rPrParts.push(`<w:color w:val="${finalFgColor}"/>`);
+            }
+            if (bgColor) {
+              rPrParts.push(`<w:shd w:fill="${bgColor}" w:val="clear"/>`);
+            }
+            const rPr = rPrParts.length
+              ? `<w:rPr>${rPrParts.join("")}</w:rPr>`
+              : "<w:rPr></w:rPr>";
+            const paraId = genParaId();
+            const textId = genParaId();
+            paragraphElements.push(
+              `<w:p w14:paraId="${paraId}" w14:textId="${textId}" w:rsidR="005F735E" w:rsidRDefault="005F735E" w:rsidP="005F735E"><w:pPr><w:pStyle w:val="Luettelokappale"/><w:numPr><w:ilvl w:val="0"/><w:numId w:val="${numId}"/></w:numPr></w:pPr><w:r>${rPr}<w:t>${escapeXml(seg.text)}</w:t></w:r></w:p>`,
+            );
+          }
 
-  const paragraphs = paragraphElements.join('');
+          const paragraphs = paragraphElements.join("");
 
-  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+          return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:document xmlns:wpc="http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas" xmlns:cx="http://schemas.microsoft.com/office/drawing/2014/chartex" xmlns:cx1="http://schemas.microsoft.com/office/drawing/2015/9/8/chartex" xmlns:cx2="http://schemas.microsoft.com/office/drawing/2015/10/21/chartex" xmlns:cx3="http://schemas.microsoft.com/office/drawing/2016/5/9/chartex" xmlns:cx4="http://schemas.microsoft.com/office/drawing/2016/5/10/chartex" xmlns:cx5="http://schemas.microsoft.com/office/drawing/2016/5/11/chartex" xmlns:cx6="http://schemas.microsoft.com/office/drawing/2016/5/12/chartex" xmlns:cx7="http://schemas.microsoft.com/office/drawing/2016/5/13/chartex" xmlns:cx8="http://schemas.microsoft.com/office/drawing/2016/5/14/chartex" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:aink="http://schemas.microsoft.com/office/drawing/2016/ink" xmlns:am3d="http://schemas.microsoft.com/office/drawing/2017/model3d" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:oel="http://schemas.microsoft.com/office/2019/extlst" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:wp14="http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:w10="urn:schemas-microsoft-com:office:word" xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" xmlns:w15="http://schemas.microsoft.com/office/word/2012/wordml" xmlns:w16cex="http://schemas.microsoft.com/office/word/2018/wordml/cex" xmlns:w16cid="http://schemas.microsoft.com/office/word/2016/wordml/cid" xmlns:w16="http://schemas.microsoft.com/office/word/2018/wordml" xmlns:w16du="http://schemas.microsoft.com/office/word/2023/wordml/word16du" xmlns:w16sdtdh="http://schemas.microsoft.com/office/word/2020/wordml/sdtdatahash" xmlns:w16sdtfl="http://schemas.microsoft.com/office/word/2024/wordml/sdtformatlock" xmlns:w16se="http://schemas.microsoft.com/office/word/2015/wordml/symex" xmlns:wpg="http://schemas.microsoft.com/office/word/2010/wordprocessingGroup" xmlns:wpi="http://schemas.microsoft.com/office/word/2010/wordprocessingInk" xmlns:wne="http://schemas.microsoft.com/office/word/2006/wordml" xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape" mc:Ignorable="w14 w15 w16se w16cid w16 w16cex w16sdtdh w16sdtfl w16du wp14"><w:body>${paragraphs}<w:p w14:paraId="0BB95F5F" w14:textId="77777777" w:rsidR="005F735E" w:rsidRPr="005F735E" w:rsidRDefault="005F735E" w:rsidP="005F735E"/><w:sectPr w:rsidR="005F735E" w:rsidRPr="005F735E"><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1417" w:right="1134" w:bottom="1417" w:left="1134" w:header="708" w:footer="708" w:gutter="0"/><w:cols w:space="708"/><w:docGrid w:linePitch="360"/></w:sectPr></w:body>
 </w:document>`;
-}
+        }
 
-async function createDocxFromTemplate(overrides) {
-  // Build a minimal DOCX from the template
-  const templateEntries = { ...DOCX_TEMPLATE, ...overrides };
+        async function createDocxFromTemplate(overrides) {
+          // Build a minimal DOCX from the template
+          const templateEntries = { ...DOCX_TEMPLATE, ...overrides };
 
-  // Create a minimal "base" DOCX by manually building the ZIP
-  // We'll create an empty DOCX first, then use rebuildDocx to add our content
-  const encoder = new TextEncoder();
-  const entries = [];
+          // Create a minimal "base" DOCX by manually building the ZIP
+          // We'll create an empty DOCX first, then use rebuildDocx to add our content
+          const encoder = new TextEncoder();
+          const entries = [];
 
-  for (const [name, content] of Object.entries(templateEntries)) {
-    if (!content) continue;
-    entries.push({ name, data: encoder.encode(content) });
-  }
+          for (const [name, content] of Object.entries(templateEntries)) {
+            if (!content) continue;
+            entries.push({ name, data: encoder.encode(content) });
+          }
 
-  // Build ZIP manually using a simple store method (no compression for simplicity)
-  const parts = [];
-  const centralRecords = [];
-  let offset = 0;
+          // Build ZIP manually using a simple store method (no compression for simplicity)
+          const parts = [];
+          const centralRecords = [];
+          let offset = 0;
 
-  for (const entry of entries) {
-    const nameBytes = encoder.encode(entry.name);
-    const data = entry.data;
-    const crc = DocxWriter.crc32(data);
+          for (const entry of entries) {
+            const nameBytes = encoder.encode(entry.name);
+            const data = entry.data;
+            const crc = DocxWriter.crc32(data);
 
-    // Local file header
-    const localHeader = new Uint8Array(30 + nameBytes.length);
-    const localView = new DataView(localHeader.buffer);
-    localView.setUint32(0, 0x04034b50, true); // signature
-    localView.setUint16(4, 20, true); // version needed
-    localView.setUint16(6, 0, true); // flags
-    localView.setUint16(8, 0, true); // compression (store)
-    localView.setUint16(10, 0, true); // mod time
-    localView.setUint16(12, 0, true); // mod date
-    localView.setUint32(14, crc, true); // crc32
-    localView.setUint32(18, data.length, true); // compressed size
-    localView.setUint32(22, data.length, true); // uncompressed size
-    localView.setUint16(26, nameBytes.length, true); // name length
-    localView.setUint16(28, 0, true); // extra length
-    localHeader.set(nameBytes, 30);
+            // Local file header
+            const localHeader = new Uint8Array(30 + nameBytes.length);
+            const localView = new DataView(localHeader.buffer);
+            localView.setUint32(0, 0x04034b50, true); // signature
+            localView.setUint16(4, 20, true); // version needed
+            localView.setUint16(6, 0, true); // flags
+            localView.setUint16(8, 0, true); // compression (store)
+            localView.setUint16(10, 0, true); // mod time
+            localView.setUint16(12, 0, true); // mod date
+            localView.setUint32(14, crc, true); // crc32
+            localView.setUint32(18, data.length, true); // compressed size
+            localView.setUint32(22, data.length, true); // uncompressed size
+            localView.setUint16(26, nameBytes.length, true); // name length
+            localView.setUint16(28, 0, true); // extra length
+            localHeader.set(nameBytes, 30);
 
-    parts.push(localHeader, data);
-    centralRecords.push({ name: entry.name, nameBytes, data, crc, offset });
-    offset += localHeader.length + data.length;
-  }
+            parts.push(localHeader, data);
+            centralRecords.push({
+              name: entry.name,
+              nameBytes,
+              data,
+              crc,
+              offset,
+            });
+            offset += localHeader.length + data.length;
+          }
 
-  // Central directory
-  const centralStart = offset;
-  for (const rec of centralRecords) {
-    const central = new Uint8Array(46 + rec.nameBytes.length);
-    const centralView = new DataView(central.buffer);
-    centralView.setUint32(0, 0x02014b50, true); // signature
-    centralView.setUint16(4, 20, true); // version made
-    centralView.setUint16(6, 20, true); // version needed
-    centralView.setUint16(8, 0, true); // flags
-    centralView.setUint16(10, 0, true); // compression
-    centralView.setUint16(12, 0, true); // mod time
-    centralView.setUint16(14, 0, true); // mod date
-    centralView.setUint32(16, rec.crc, true); // crc32
-    centralView.setUint32(20, rec.data.length, true); // compressed size
-    centralView.setUint32(24, rec.data.length, true); // uncompressed size
-    centralView.setUint16(28, rec.nameBytes.length, true); // name length
-    centralView.setUint16(30, 0, true); // extra length
-    centralView.setUint16(32, 0, true); // comment length
-    centralView.setUint16(34, 0, true); // disk start
-    centralView.setUint16(36, 0, true); // internal attrs
-    centralView.setUint32(38, 0, true); // external attrs
-    centralView.setUint32(42, rec.offset, true); // local header offset
-    central.set(rec.nameBytes, 46);
-    parts.push(central);
-    offset += central.length;
-  }
+          // Central directory
+          const centralStart = offset;
+          for (const rec of centralRecords) {
+            const central = new Uint8Array(46 + rec.nameBytes.length);
+            const centralView = new DataView(central.buffer);
+            centralView.setUint32(0, 0x02014b50, true); // signature
+            centralView.setUint16(4, 20, true); // version made
+            centralView.setUint16(6, 20, true); // version needed
+            centralView.setUint16(8, 0, true); // flags
+            centralView.setUint16(10, 0, true); // compression
+            centralView.setUint16(12, 0, true); // mod time
+            centralView.setUint16(14, 0, true); // mod date
+            centralView.setUint32(16, rec.crc, true); // crc32
+            centralView.setUint32(20, rec.data.length, true); // compressed size
+            centralView.setUint32(24, rec.data.length, true); // uncompressed size
+            centralView.setUint16(28, rec.nameBytes.length, true); // name length
+            centralView.setUint16(30, 0, true); // extra length
+            centralView.setUint16(32, 0, true); // comment length
+            centralView.setUint16(34, 0, true); // disk start
+            centralView.setUint16(36, 0, true); // internal attrs
+            centralView.setUint32(38, 0, true); // external attrs
+            centralView.setUint32(42, rec.offset, true); // local header offset
+            central.set(rec.nameBytes, 46);
+            parts.push(central);
+            offset += central.length;
+          }
 
-  // End of central directory
-  const eocd = new Uint8Array(22);
-  const eocdView = new DataView(eocd.buffer);
-  eocdView.setUint32(0, 0x06054b50, true); // signature
-  eocdView.setUint16(4, 0, true); // disk number
-  eocdView.setUint16(6, 0, true); // disk with central dir
-  eocdView.setUint16(8, entries.length, true); // entries on this disk
-  eocdView.setUint16(10, entries.length, true); // total entries
-  eocdView.setUint32(12, offset - centralStart, true); // central dir size
-  eocdView.setUint32(16, centralStart, true); // central dir offset
-  eocdView.setUint16(20, 0, true); // comment length
-  parts.push(eocd);
+          // End of central directory
+          const eocd = new Uint8Array(22);
+          const eocdView = new DataView(eocd.buffer);
+          eocdView.setUint32(0, 0x06054b50, true); // signature
+          eocdView.setUint16(4, 0, true); // disk number
+          eocdView.setUint16(6, 0, true); // disk with central dir
+          eocdView.setUint16(8, entries.length, true); // entries on this disk
+          eocdView.setUint16(10, entries.length, true); // total entries
+          eocdView.setUint32(12, offset - centralStart, true); // central dir size
+          eocdView.setUint32(16, centralStart, true); // central dir offset
+          eocdView.setUint16(20, 0, true); // comment length
+          parts.push(eocd);
 
-  // Concatenate all parts
-  const total = parts.reduce((sum, p) => sum + p.length, 0);
-  const zipBytes = new Uint8Array(total);
-  let pos = 0;
-  for (const part of parts) {
-    zipBytes.set(part, pos);
-    pos += part.length;
-  }
+          // Concatenate all parts
+          const total = parts.reduce((sum, p) => sum + p.length, 0);
+          const zipBytes = new Uint8Array(total);
+          let pos = 0;
+          for (const part of parts) {
+            zipBytes.set(part, pos);
+            pos += part.length;
+          }
 
-  return new Blob([zipBytes], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
-}
+          return new Blob([zipBytes], {
+            type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+          });
+        }
 
-async function downloadColumnDocx(segments, columnKey, baseFilename, columnIndex) {
-  const columnSegments = segments.filter(s => s.key === columnKey);
-  if (!columnSegments.length) return;
+        async function downloadColumnDocx(
+          segments,
+          columnKey,
+          baseFilename,
+          columnIndex,
+        ) {
+          const columnSegments = segments.filter((s) => s.key === columnKey);
+          if (!columnSegments.length) return;
 
-  const documentXml = buildBulletDocumentXml(columnSegments);
-  const blob = await createDocxFromTemplate({ 'word/document.xml': documentXml });
+          const documentXml = buildBulletDocumentXml(columnSegments);
+          const blob = await createDocxFromTemplate({
+            "word/document.xml": documentXml,
+          });
 
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `${baseFilename}-color-${columnIndex + 1}.docx`;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
-}
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = `${baseFilename}-color-${columnIndex + 1}.docx`;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+        }
 
+        function parseParagraphsWithQuestions(doc) {
+          const paragraphs = Array.from(doc.getElementsByTagName("w:p"));
+          const paraInfos = [];
+          let currentQuestion = null;
 
-function parseParagraphsWithQuestions(doc) {
-  const paragraphs = Array.from(doc.getElementsByTagName('w:p'));
-  const paraInfos = [];
-  let currentQuestion = null;
+          for (const para of paragraphs) {
+            const paraText = getParagraphText(para);
+            const pPr = getChild(para, "pPr");
+            const isBullet =
+              (pPr && getChild(pPr, "numPr")) ||
+              /^\s*[\u2022•\-\*]\s*/.test(paraText);
+            const match = paraText.match(/^\s*(\d+)\.\s*(?![\d.\s]*$)(.*)/);
 
-  for (const para of paragraphs) {
-    const paraText = getParagraphText(para);
-    const pPr = getChild(para, 'pPr');
-    const isBullet = (pPr && getChild(pPr, 'numPr')) || /^\s*[\u2022•\-\*]\s*/.test(paraText);
-    const match = paraText.match(/^\s*(\d+)\.\s*(?![\d.\s]*$)(.*)/);
+            if (match && !isBullet) {
+              currentQuestion = { num: match[1], text: match[2].trim() };
+            }
 
-    if (match && !isBullet) {
-      currentQuestion = { num: match[1], text: match[2].trim() };
-    }
+            paraInfos.push({
+              para,
+              text: paraText,
+              questionNum: currentQuestion ? currentQuestion.num : null,
+              questionText: currentQuestion ? currentQuestion.text : null,
+            });
+          }
 
-    paraInfos.push({
-      para,
-      text: paraText,
-      questionNum: currentQuestion ? currentQuestion.num : null,
-      questionText: currentQuestion ? currentQuestion.text : null
-    });
-  }
+          return paraInfos;
+        }
 
-  return paraInfos;
-}
+        function findFormattedSegments(doc) {
+          const runs = gatherRuns(doc);
+          const paraInfos = parseParagraphsWithQuestions(doc);
+          const paraToInfo = new Map(
+            paraInfos.map((info) => [info.para, info]),
+          );
+          const colorSegments = [];
+          let currentSegment = null;
 
+          for (const run of runs) {
+            const text = getRunText(run);
+            if (!text?.trim()) continue;
 
+            let para = run.parentNode;
+            while (para && para.localName !== "p") para = para.parentNode;
+            const paraInfo = para ? paraToInfo.get(para) : null;
 
-function findFormattedSegments(doc){
-  const runs = gatherRuns(doc);
-  const paraInfos = parseParagraphsWithQuestions(doc);
-  const paraToInfo = new Map(paraInfos.map(info => [info.para, info]));
-  const colorSegments = [];
-  let currentSegment = null;
+            const rPr = getChild(run, "rPr");
+            const highlightVal = getVal(rPr, "highlight");
+            const colorVal = getVal(rPr, "color");
+            const shd = getChild(rPr, "shd");
+            const shadingFill = (
+              shd?.getAttribute("w:fill") ??
+              shd?.getAttribute("fill") ??
+              ""
+            ).trim();
 
-  for (const run of runs){
-    const text = getRunText(run);
-    if (!text?.trim()) continue;
+            const bgSource = shadingFill || highlightVal || "";
+            const bgKey = bgSource.toLowerCase();
+            const hasBg =
+              bgKey &&
+              bgKey !== "none" &&
+              bgKey !== "clear" &&
+              bgKey !== "default" &&
+              bgKey !== "auto";
 
-    let para = run.parentNode;
-    while (para && para.localName !== 'p') para = para.parentNode;
-    const paraInfo = para ? paraToInfo.get(para) : null;
+            let fgKey = colorVal?.toLowerCase() ?? "";
+            if (fgKey === "333333") fgKey = "";
+            const hasFg = fgKey && fgKey !== "auto";
 
-    const rPr = getChild(run, 'rPr');
-    const highlightVal = getVal(rPr, 'highlight');
-    const colorVal = getVal(rPr, 'color');
-    const shd = getChild(rPr, 'shd');
-    const shadingFill = (shd?.getAttribute('w:fill') ?? shd?.getAttribute('fill') ?? '').trim();
+            if (hasBg || hasFg) {
+              const combinedKey = `fg:${fgKey || "auto"}|bg:${bgKey || "auto"}`;
+              const paragraphText = getParagraphText(run);
 
-    const bgSource = shadingFill || highlightVal || '';
-    const bgKey = bgSource.toLowerCase();
-    const hasBg = bgKey && bgKey !== 'none' && bgKey !== 'clear' && bgKey !== 'default' && bgKey !== 'auto';
+              if (
+                currentSegment?.key === combinedKey &&
+                currentSegment.paragraph === paragraphText
+              ) {
+                currentSegment.text += text;
+              } else {
+                currentSegment = {
+                  key: combinedKey,
+                  foreground: hasFg ? colorVal : null,
+                  background: hasBg ? bgSource : null,
+                  text,
+                  paragraph: paragraphText,
+                  questionNum: paraInfo?.questionNum ?? null,
+                  questionText: paraInfo?.questionText ?? null,
+                };
+                colorSegments.push(currentSegment);
+              }
+            } else {
+              currentSegment = null;
+            }
+          }
 
-    let fgKey = colorVal?.toLowerCase() ?? '';
-    if (fgKey === '333333') fgKey = '';
-    const hasFg = fgKey && fgKey !== 'auto';
-
-    if (hasBg || hasFg){
-      const combinedKey = `fg:${fgKey || 'auto'}|bg:${bgKey || 'auto'}`;
-      const paragraphText = getParagraphText(run);
-
-      if (currentSegment?.key === combinedKey && currentSegment.paragraph === paragraphText){
-        currentSegment.text += text;
-      } else {
-        currentSegment = {
-          key: combinedKey,
-          foreground: hasFg ? colorVal : null,
-          background: hasBg ? bgSource : null,
-          text,
-          paragraph: paragraphText,
-          questionNum: paraInfo?.questionNum ?? null,
-          questionText: paraInfo?.questionText ?? null
-        };
-        colorSegments.push(currentSegment);
-      }
-    } else {
-      currentSegment = null;
-    }
-  }
-
-  return colorSegments;
-}
-
-
-})();
-</script>
-</body>
+          return colorSegments;
+        }
+      })();
+    </script>
+  </body>
 </html>

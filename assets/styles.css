@@ -1,5 +1,12 @@
 :root {
-  font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+  font-family:
+    system-ui,
+    -apple-system,
+    Segoe UI,
+    Roboto,
+    Helvetica,
+    Arial,
+    sans-serif;
   color: #0b1220;
   background-color: #f6f7fb;
 }
@@ -84,4 +91,21 @@ input[type="file"] {
 .small {
   font-size: 13px;
   color: #334155;
+}
+
+.nav-header {
+  margin-bottom: 16px;
+}
+.nav-header a {
+  text-decoration: none;
+  color: #64748b;
+  font-size: 14px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.nav-header a:hover {
+  color: #0b4bff;
+  text-decoration: underline;
 }

@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>DOCX Tools Collection</title>
+    <link rel="stylesheet" href="assets/styles.css" />
+    <style>
+      .tool-list {
+        display: grid;
+        gap: 16px;
+        margin-top: 24px;
+        grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      }
+      .tool-card {
+        display: block;
+        border: 1px solid #e2e8f0;
+        border-radius: 8px;
+        padding: 18px;
+        transition:
+          transform 0.15s ease,
+          box-shadow 0.15s ease,
+          border-color 0.15s ease;
+        text-decoration: none;
+        background: #fff;
+      }
+      .tool-card:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 4px 12px rgba(11, 18, 32, 0.08);
+        border-color: #0b4bff;
+      }
+      .tool-title {
+        font-weight: 700;
+        font-size: 16px;
+        color: #0b4bff;
+        margin-bottom: 8px;
+      }
+      .tool-desc {
+        font-size: 14px;
+        color: #475569;
+        line-height: 1.5;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <h1>DOCX Tools</h1>
+      <div class="muted">
+        A collection of browser-based utilities for processing Word documents
+        (.docx). All processing happens locally on your device—no files are
+        uploaded to any server.
+      </div>
+
+      <div class="tool-list">
+        <a href="docx-stats.html" class="tool-card">
+          <div class="tool-title">DOCX Quick Stats</div>
+          <div class="tool-desc">
+            Analyze colored and highlighted text segments in your documents.
+            Extracts statistics about word counts, character counts, and
+            question distribution across specific formatting styles.
+          </div>
+        </a>
+
+        <a href="docx-loremizer.html" class="tool-card">
+          <div class="tool-title">DOCX Loremizer</div>
+          <div class="tool-desc">
+            Anonymize sensitive documents by replacing text with "Lorem Ipsum"
+            while preserving layout, formatting, styles, and document structure.
+            Perfect for sharing sanitized examples.
+          </div>
+        </a>
+      </div>
+
+      <p
+        style="
+          margin-top: 32px;
+          border-top: 1px solid #f1f5f9;
+          padding-top: 16px;
+        "
+        class="muted small"
+      >
+        These tools use modern browser APIs (CompressionStream, File API) to
+        parse and modify DOCX files directly in the browser.
+      </p>
+    </div>
+  </body>
+</html>
