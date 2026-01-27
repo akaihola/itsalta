@@ -21,6 +21,15 @@ If the site stops working after changes:
 4. If certificate is missing, it auto-provisions in ~5-10 minutes after the CNAME is set
 5. Enable HTTPS enforcement: `gh api -X PUT repos/akaihola/itsalta/pages --field https_enforced=true`
 
+### Known Issue: Tailscale MagicDNS
+Tailscale's MagicDNS resolver (`100.100.100.100`) fails to resolve the punycode hostname `xn--vikkri-buad.kaihola.fi`. This means devices using Tailscale cannot access the site, while non-Tailscale devices work fine.
+
+- **Affected**: Any device with Tailscale active (laptops, phones)
+- **Not affected**: Devices without Tailscale
+- **Diagnosis**: `dig` resolves correctly (it queries DNS directly), but `getent hosts` and browsers fail (they go through NSS/Tailscale)
+- **Workaround**: Add `185.199.108.153 xn--vikkri-buad.kaihola.fi` to `/etc/hosts` on affected devices
+- **Proper fix**: Configure split DNS in Tailscale admin to exclude `kaihola.fi` from MagicDNS, or file a bug with Tailscale
+
 ### Journal
 - **2026-01-27**: Site wasn't reachable via HTTPS. Root cause: no `CNAME` file in the repo, so GitHub Pages had no SSL certificate provisioned (the `*.github.io` wildcard cert doesn't cover custom domains). Fix: added `CNAME` file, pushed, waited ~5 min for certificate provisioning (state went from `null` → `authorization_pending` → `approved`), then enabled `https_enforced`.
 
