@@ -1,37 +1,6 @@
-## GitHub Pages Setup
+## GitHub Pages
 
-The site is deployed to **https://väikkäri.kaihola.fi/** via GitHub Actions (not branch-based deployment).
-
-### How It Works
-- **Workflow**: `.github/workflows/pages.yml` deploys on push to `main`
-- **Artifact**: The entire repo root (`path: "."`) is uploaded as the Pages artifact
-- **Custom domain**: `väikkäri.kaihola.fi` (Punycode: `xn--vikkri-buad.kaihola.fi`)
-- **DNS**: CNAME record pointing to `akaihola.github.io`
-- **HTTPS**: Enforced, certificate auto-provisioned by GitHub
-
-### Key Files
-- `CNAME` — Required in the repo root. Since the workflow uploads `"."` as the artifact, this file is included in the deployment and tells GitHub Pages the custom domain.
-- `.github/workflows/pages.yml` — The Actions-based deployment workflow.
-
-### Troubleshooting Custom Domain
-If the site stops working after changes:
-1. Verify `CNAME` file exists in repo root with content `väikkäri.kaihola.fi`
-2. Check DNS: `dig xn--vikkri-buad.kaihola.fi CNAME +short` → should show `akaihola.github.io.`
-3. Check Pages config: `gh api repos/akaihola/itsalta/pages | jq '{cname, https_enforced, https_certificate}'`
-4. If certificate is missing, it auto-provisions in ~5-10 minutes after the CNAME is set
-5. Enable HTTPS enforcement: `gh api -X PUT repos/akaihola/itsalta/pages --field https_enforced=true`
-
-### Known Issue: Tailscale MagicDNS
-Tailscale's MagicDNS resolver (`100.100.100.100`) fails to resolve the punycode hostname `xn--vikkri-buad.kaihola.fi`. This means devices using Tailscale cannot access the site, while non-Tailscale devices work fine.
-
-- **Affected**: Any device with Tailscale active (laptops, phones)
-- **Not affected**: Devices without Tailscale
-- **Diagnosis**: `dig` resolves correctly (it queries DNS directly), but `getent hosts` and browsers fail (they go through NSS/Tailscale)
-- **Workaround**: Add `185.199.108.153 xn--vikkri-buad.kaihola.fi` to `/etc/hosts` on affected devices
-- **Proper fix**: Configure split DNS in Tailscale admin to exclude `kaihola.fi` from MagicDNS, or file a bug with Tailscale
-
-### Journal
-- **2026-01-27**: Site wasn't reachable via HTTPS. Root cause: no `CNAME` file in the repo, so GitHub Pages had no SSL certificate provisioned (the `*.github.io` wildcard cert doesn't cover custom domains). Fix: added `CNAME` file, pushed, waited ~5 min for certificate provisioning (state went from `null` → `authorization_pending` → `approved`), then enabled `https_enforced`.
+See [`docs/github-pages/setup.md`](docs/github-pages/setup.md) for detailed information about the custom domain setup, troubleshooting, and known issues with Tailscale MagicDNS.
 
 ## Running Tests
 
