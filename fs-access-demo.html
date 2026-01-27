@@ -1,0 +1,441 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>File System Access API Demo</title>
+    <link rel="stylesheet" href="assets/styles.css" />
+    <style>
+      body {
+        margin: 0 !important;
+      }
+
+      .card {
+        max-width: none !important;
+        margin: 0 !important;
+        border-radius: 0 !important;
+        width: 100% !important;
+        box-sizing: border-box;
+      }
+
+      .status-bar {
+        padding: 12px;
+        background-color: #f5f5f5;
+        border-bottom: 1px solid #ddd;
+        font-size: 13px;
+        line-height: 1.5;
+      }
+
+      .status-bar.error {
+        background-color: #ffe6e6;
+        color: #c00;
+      }
+
+      .status-bar.success {
+        background-color: #e6ffe6;
+        color: #060;
+      }
+
+      .status-bar.info {
+        background-color: #e6f2ff;
+        color: #006;
+      }
+
+      .control-section {
+        padding: 16px;
+        border-bottom: 1px solid #ddd;
+      }
+
+      .control-section h3 {
+        margin: 0 0 12px 0;
+        font-size: 14px;
+        font-weight: bold;
+      }
+
+      button {
+        padding: 8px 16px;
+        background-color: #0066cc;
+        color: white;
+        border: none;
+        border-radius: 4px;
+        cursor: pointer;
+        font-size: 13px;
+        font-weight: 500;
+      }
+
+      button:hover {
+        background-color: #0052a3;
+      }
+
+      button:disabled {
+        background-color: #ccc;
+        cursor: not-allowed;
+      }
+
+      .file-list-section {
+        padding: 16px;
+        border-bottom: 1px solid #ddd;
+      }
+
+      .file-list-section h3 {
+        margin: 0 0 12px 0;
+        font-size: 14px;
+        font-weight: bold;
+      }
+
+      select {
+        width: 100%;
+        padding: 8px;
+        font-size: 13px;
+        border: 1px solid #ddd;
+        border-radius: 4px;
+        box-sizing: border-box;
+      }
+
+      .metadata-section {
+        padding: 16px;
+      }
+
+      .metadata-section h3 {
+        margin: 0 0 12px 0;
+        font-size: 14px;
+        font-weight: bold;
+      }
+
+      .metadata-item {
+        margin-bottom: 8px;
+        font-size: 13px;
+      }
+
+      .metadata-label {
+        font-weight: bold;
+        color: #333;
+      }
+
+      .metadata-value {
+        color: #666;
+        word-break: break-all;
+      }
+
+      .message {
+        padding: 8px 0;
+        font-size: 13px;
+        color: #666;
+      }
+
+      .message.error {
+        color: #c00;
+      }
+
+      .message.success {
+        color: #060;
+      }
+
+      .message.info {
+        color: #006;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <div class="nav-header">
+        <a href="index.html">&larr; Back to Tools</a>
+      </div>
+      <h1>File System Access API Demo</h1>
+      <div class="muted">
+        Demonstrates persistent directory handle storage, file listing, and metadata display using the File System Access API.
+      </div>
+
+      <div id="statusBar" class="status-bar info">
+        Checking browser support...
+      </div>
+
+      <div class="control-section">
+        <h3>Directory Selection</h3>
+        <button id="pickDirBtn">Pick Directory</button>
+        <div id="pickMessage" class="message"></div>
+      </div>
+
+      <div class="file-list-section" id="fileListSection" style="display: none">
+        <h3>Files in Directory</h3>
+        <select id="fileList" size="8">
+          <option disabled selected>Select a file...</option>
+        </select>
+        <div id="fileListMessage" class="message"></div>
+      </div>
+
+      <div class="metadata-section" id="metadataSection" style="display: none">
+        <h3>File Metadata</h3>
+        <div id="metadata"></div>
+      </div>
+    </div>
+
+    <script>
+      (() => {
+        const statusBar = document.getElementById("statusBar");
+        const pickDirBtn = document.getElementById("pickDirBtn");
+        const pickMessage = document.getElementById("pickMessage");
+        const fileListSection = document.getElementById("fileListSection");
+        const fileList = document.getElementById("fileList");
+        const fileListMessage = document.getElementById("fileListMessage");
+        const metadataSection = document.getElementById("metadataSection");
+        const metadata = document.getElementById("metadata");
+
+        const DB_NAME = "fs-access-demo";
+        const STORE_NAME = "directory-handles";
+        const LAST_FILE_KEY = "last-selected-file";
+
+        // Feature detection
+        const isSupported = !!window.showDirectoryPicker;
+
+        if (!isSupported) {
+          statusBar.className = "status-bar error";
+          statusBar.textContent =
+            "❌ File System Access API not supported in this browser. Please use Chrome, Edge, or another Chromium-based browser.";
+          pickDirBtn.disabled = true;
+          return;
+        }
+
+        statusBar.className = "status-bar success";
+        statusBar.textContent = "✓ File System Access API supported";
+
+        // IndexedDB helpers
+        function openDB() {
+          return new Promise((resolve, reject) => {
+            const req = indexedDB.open(DB_NAME, 1);
+            req.onerror = () => reject(req.error);
+            req.onsuccess = () => resolve(req.result);
+            req.onupgradeneeded = (e) => {
+              const db = e.target.result;
+              if (!db.objectStoreNames.contains(STORE_NAME)) {
+                db.createObjectStore(STORE_NAME);
+              }
+            };
+          });
+        }
+
+        function saveHandle(handle) {
+          return openDB().then((db) => {
+            return new Promise((resolve, reject) => {
+              const tx = db.transaction(STORE_NAME, "readwrite");
+              const store = tx.objectStore(STORE_NAME);
+              const req = store.put(handle, "dirHandle");
+              req.onerror = () => reject(req.error);
+              req.onsuccess = () => resolve();
+            });
+          });
+        }
+
+        function loadHandle() {
+          return openDB().then((db) => {
+            return new Promise((resolve, reject) => {
+              const tx = db.transaction(STORE_NAME, "readonly");
+              const store = tx.objectStore(STORE_NAME);
+              const req = store.get("dirHandle");
+              req.onerror = () => reject(req.error);
+              req.onsuccess = () => resolve(req.result ?? null);
+            });
+          });
+        }
+
+        function clearHandle() {
+          return openDB().then((db) => {
+            return new Promise((resolve, reject) => {
+              const tx = db.transaction(STORE_NAME, "readwrite");
+              const store = tx.objectStore(STORE_NAME);
+              const req = store.delete("dirHandle");
+              req.onerror = () => reject(req.error);
+              req.onsuccess = () => resolve();
+            });
+          });
+        }
+
+        function saveLastFile(fileName) {
+          localStorage.setItem(LAST_FILE_KEY, fileName);
+        }
+
+        function getLastFile() {
+          return localStorage.getItem(LAST_FILE_KEY);
+        }
+
+        function clearLastFile() {
+          localStorage.removeItem(LAST_FILE_KEY);
+        }
+
+        // File listing
+        async function listFiles(dirHandle) {
+          const files = [];
+          try {
+            for await (const entry of dirHandle.values()) {
+              if (entry.kind === "file") {
+                files.push(entry.name);
+              }
+            }
+          } catch (err) {
+            throw new Error(`Failed to list files: ${err.message}`);
+          }
+          return files.sort();
+        }
+
+        // Populate file list UI
+        function populateFileList(files) {
+          fileList.innerHTML = '<option disabled selected>Select a file...</option>';
+          if (files.length === 0) {
+            fileListMessage.className = "message info";
+            fileListMessage.textContent = "No files found in directory.";
+            fileListSection.style.display = "none";
+            metadataSection.style.display = "none";
+            return;
+          }
+          files.forEach((name) => {
+            const option = document.createElement("option");
+            option.value = name;
+            option.textContent = name;
+            fileList.appendChild(option);
+          });
+          fileListSection.style.display = "block";
+          fileListMessage.textContent = "";
+        }
+
+        // Display file metadata
+        async function displayFileMetadata(dirHandle, fileName) {
+          try {
+            const fileHandle = await dirHandle.getFileHandle(fileName);
+            const file = await fileHandle.getFile();
+
+            const sizeKB = (file.size / 1024).toFixed(2);
+            const sizeDisplay =
+              file.size < 1024
+                ? `${file.size} bytes`
+                : `${sizeKB} KB (${file.size} bytes)`;
+
+            metadata.innerHTML = `
+              <div class="metadata-item">
+                <span class="metadata-label">Name:</span>
+                <span class="metadata-value">${file.name}</span>
+              </div>
+              <div class="metadata-item">
+                <span class="metadata-label">Size:</span>
+                <span class="metadata-value">${sizeDisplay}</span>
+              </div>
+              <div class="metadata-item">
+                <span class="metadata-label">Type:</span>
+                <span class="metadata-value">${file.type || "(unknown)"}</span>
+              </div>
+              <div class="metadata-item">
+                <span class="metadata-label">Last Modified:</span>
+                <span class="metadata-value">${new Date(file.lastModified).toLocaleString()}</span>
+              </div>
+            `;
+            metadataSection.style.display = "block";
+            saveLastFile(fileName);
+          } catch (err) {
+            metadata.innerHTML = `<div class="message error">Error loading metadata: ${err.message}</div>`;
+            metadataSection.style.display = "block";
+          }
+        }
+
+        // Handle directory picking
+        pickDirBtn.addEventListener("click", async () => {
+          try {
+            pickMessage.textContent = "";
+            const dirHandle = await window.showDirectoryPicker();
+            await saveHandle(dirHandle);
+            const files = await listFiles(dirHandle);
+            populateFileList(files);
+            pickMessage.className = "message success";
+            pickMessage.textContent = `✓ Directory selected: ${dirHandle.name}`;
+          } catch (err) {
+            if (err.name === "AbortError") {
+              pickMessage.className = "message info";
+              pickMessage.textContent = "Directory selection cancelled.";
+            } else {
+              pickMessage.className = "message error";
+              pickMessage.textContent = `Error: ${err.message}`;
+            }
+          }
+        });
+
+        // Handle file selection
+        fileList.addEventListener("change", async () => {
+          const fileName = fileList.value;
+          if (!fileName) {
+            metadataSection.style.display = "none";
+            return;
+          }
+          try {
+            const dirHandle = await loadHandle();
+            if (!dirHandle) {
+              fileListMessage.className = "message error";
+              fileListMessage.textContent = "Directory handle not found.";
+              return;
+            }
+            await displayFileMetadata(dirHandle, fileName);
+          } catch (err) {
+            fileListMessage.className = "message error";
+            fileListMessage.textContent = `Error: ${err.message}`;
+          }
+        });
+
+        // Restore on page load
+        async function restoreOnLoad() {
+          try {
+            const dirHandle = await loadHandle();
+            if (!dirHandle) {
+              pickMessage.textContent = "No saved directory. Pick one to get started.";
+              return;
+            }
+
+            // Request permission
+            const permission = await dirHandle.requestPermission({ mode: "read" });
+            if (permission !== "granted") {
+              statusBar.className = "status-bar error";
+              statusBar.textContent =
+                "❌ Permission denied. Please pick the directory again.";
+              await clearHandle();
+              clearLastFile();
+              pickMessage.className = "message error";
+              pickMessage.textContent =
+                "Permission was denied. Please pick the directory again.";
+              return;
+            }
+
+            // List files
+            const files = await listFiles(dirHandle);
+            populateFileList(files);
+            pickMessage.className = "message success";
+            pickMessage.textContent = `✓ Directory restored: ${dirHandle.name}`;
+
+            // Auto-select last file
+            const lastFile = getLastFile();
+            if (lastFile && files.includes(lastFile)) {
+              fileList.value = lastFile;
+              await displayFileMetadata(dirHandle, lastFile);
+            }
+          } catch (err) {
+            if (err.name === "NotAllowedError") {
+              statusBar.className = "status-bar error";
+              statusBar.textContent =
+                "❌ Permission denied. Please pick the directory again.";
+              await clearHandle();
+              clearLastFile();
+              pickMessage.className = "message error";
+              pickMessage.textContent =
+                "Permission was denied. Please pick the directory again.";
+            } else {
+              statusBar.className = "status-bar error";
+              statusBar.textContent = `❌ Error restoring directory: ${err.message}`;
+              await clearHandle();
+              clearLastFile();
+              pickMessage.className = "message error";
+              pickMessage.textContent = `Error: ${err.message}`;
+            }
+          }
+        }
+
+        // Initialize on load
+        restoreOnLoad();
+      })();
+    </script>
+  </body>
+</html>
