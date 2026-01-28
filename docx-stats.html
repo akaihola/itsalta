@@ -235,11 +235,10 @@
          background: #f0f0f0;
        }
 
-       #fs-list {
-         display: grid !important;
-         grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-         gap: 4px;
-       }
+        #fs-list {
+          grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+          gap: 4px;
+        }
      </style>
   </head>
   <body>
@@ -571,9 +570,9 @@
             fsBreadcrumb.appendChild(el);
           });
 
-          // File list
-          fsList.style.display = "block";
-          fsList.innerHTML = "";
+           // File list
+           fsList.style.display = "grid";
+           fsList.innerHTML = "";
 
           for (const folder of entry.folders) {
             const el = document.createElement("div");
