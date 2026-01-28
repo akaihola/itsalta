@@ -234,11 +234,11 @@
       <div class="nav-header">
         <a href="index.html">&larr; Back to Tools</a>
       </div>
-      <h1>DOCX Quick Stats — Offline demo</h1>
-      <div class="muted">
-        Drop or choose a <code>.docx</code> file. All work happens locally in
-        your browser.
-      </div>
+       <h1>DOCX Quick Stats — Offline demo</h1>
+       <div id="instructions" class="muted">
+         Drop or choose a <code>.docx</code> file. All work happens locally in
+         your browser.
+       </div>
 
       <div id="fs-browser" style="display: none; margin-top: 14px">
         <button id="open-dir-btn">📁 Open Directory</button>
@@ -252,22 +252,23 @@
         <div id="fs-list" style="display: none; margin-top: 8px"></div>
       </div>
 
-      <div style="margin-top: 14px">
-        <input id="file" type="file" accept=".docx" />
-        <div id="message" class="muted small">No file selected</div>
-        <div id="progress" style="display: none"><i></i></div>
-      </div>
+       <div id="file-picker-section" style="margin-top: 14px">
+         <input id="file" type="file" accept=".docx" />
+         <div id="message" class="muted small">No file selected</div>
+         <div id="progress" style="display: none"><i></i></div>
+       </div>
 
-      <div
-        id="result"
-        style="position: relative; margin-top: 18px; display: none"
-      >
-        <div
-          style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap"
-        >
-          <span class="badge" id="filename">?</span>
-          <div class="muted small" id="filesize"></div>
-        </div>
+       <div
+         id="result"
+         style="position: relative; margin-top: 18px; display: none"
+       >
+         <div
+           style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap"
+         >
+           <span class="badge" id="filename">?</span>
+           <div class="muted small" id="filesize"></div>
+           <a href="#" id="show-browser" style="font-size: 12px; display: none">📁 Browse files</a>
+         </div>
 
         <div
           id="question-filter"
@@ -455,14 +456,14 @@
             const filteredSegments = colorSegments.filter(
               (seg) => seg.questionNum !== null,
             );
-            renderSegments(
-              colorSegmentsDiv,
-              "Colored text segments",
-              filteredSegments,
-              filenameWithoutExt,
-            );
-            message.textContent = "Done.";
-            await updateProgress(progbar, 100);
+             renderSegments(
+               colorSegmentsDiv,
+               "Colored text segments",
+               filteredSegments,
+               filenameWithoutExt,
+             );
+             message.textContent = "";
+             await updateProgress(progbar, 100);
           } catch (err) {
             console.error(err);
             message.innerHTML = `<span class="error">Error:</span> ${err.message || String(err)}`;
@@ -471,20 +472,29 @@
           }
         }
 
-        // --- File System Access API: directory browser ---
-        const hasFS = !!window.showDirectoryPicker;
-        const fsBrowser = document.getElementById("fs-browser");
-        const openDirBtn = document.getElementById("open-dir-btn");
-        const forgetLink = document.getElementById("forget-dir-link");
-        const fsLoading = document.getElementById("fs-loading");
-        const fsBreadcrumb = document.getElementById("fs-breadcrumb");
-        const fsList = document.getElementById("fs-list");
+         // --- File System Access API: directory browser ---
+         const hasFS = !!window.showDirectoryPicker;
+         const fsBrowser = document.getElementById("fs-browser");
+         const openDirBtn = document.getElementById("open-dir-btn");
+         const forgetLink = document.getElementById("forget-dir-link");
+         const fsLoading = document.getElementById("fs-loading");
+         const fsBreadcrumb = document.getElementById("fs-breadcrumb");
+         const fsList = document.getElementById("fs-list");
+         const instructionsDiv = document.getElementById("instructions");
+         const filePickerSection = document.getElementById("file-picker-section");
 
-        if (hasFS) fsBrowser.style.display = "block";
+         if (hasFS) {
+           fsBrowser.style.display = "block";
+           filePickerSection.style.display = "none";
+           instructionsDiv.innerHTML = "Open a directory to browse and select <code>.docx</code> files. All work happens locally in your browser.";
+         } else {
+           instructionsDiv.innerHTML = "Drop or choose a <code>.docx</code> file. All work happens locally in your browser.";
+         }
 
-        /** @type {Map<string, {folders: {name:string, handle:FileSystemDirectoryHandle}[], docxFiles: {name:string, handle:FileSystemFileHandle}[]}>} */
-        let dirCache = null;
-        let currentPath = [];
+         /** @type {Map<string, {folders: {name:string, handle:FileSystemDirectoryHandle}[], docxFiles: {name:string, handle:FileSystemFileHandle}[]}>} */
+         let dirCache = null;
+         let currentPath = [];
+         let rootDirName = null;
 
         async function scanDirectory(dirHandle, path = []) {
           const key = path.join("/");
@@ -516,17 +526,17 @@
           const entry = dirCache?.get(key);
           if (!entry) return;
 
-          // Breadcrumb
-          fsBreadcrumb.style.display = "flex";
-          fsBreadcrumb.innerHTML = "";
-          const root = document.createElement("span");
-          root.textContent = "Root";
-          if (path.length === 0) {
-            root.className = "current";
-          } else {
-            root.addEventListener("click", () => renderDirectory([]));
-          }
-          fsBreadcrumb.appendChild(root);
+           // Breadcrumb
+           fsBreadcrumb.style.display = "flex";
+           fsBreadcrumb.innerHTML = "";
+           const root = document.createElement("span");
+           root.textContent = rootDirName || "Root";
+           if (path.length === 0) {
+             root.className = "current";
+           } else {
+             root.addEventListener("click", () => renderDirectory([]));
+           }
+           fsBreadcrumb.appendChild(root);
 
           path.forEach((seg, i) => {
             const sep = document.createElement("span");
@@ -557,18 +567,22 @@
             fsList.appendChild(el);
           }
 
-           for (const docx of entry.docxFiles) {
-             const el = document.createElement("div");
-             el.className = "fs-list-item";
-             el.textContent = `📄 ${docx.name}`;
-             el.addEventListener("click", async () => {
-               const file = await docx.handle.getFile();
-               const pathArray = [...path, docx.name];
-               saveLastPath(pathArray);
-               processFile(file);
-             });
-             fsList.appendChild(el);
-           }
+            for (const docx of entry.docxFiles) {
+              const el = document.createElement("div");
+              el.className = "fs-list-item";
+              el.textContent = `📄 ${docx.name}`;
+              el.addEventListener("click", async () => {
+                const file = await docx.handle.getFile();
+                const pathArray = [...path, docx.name];
+                saveLastPath(pathArray);
+                processFile(file);
+                // Collapse directory browser after file selection
+                fsList.style.display = "none";
+                fsBreadcrumb.style.display = "none";
+                document.getElementById("show-browser").style.display = "inline";
+              });
+              fsList.appendChild(el);
+            }
 
           if (!entry.folders.length && !entry.docxFiles.length) {
             fsList.innerHTML = '<div class="muted small">No .docx files here.</div>';
@@ -576,25 +590,26 @@
         }
 
          openDirBtn.addEventListener("click", async () => {
-           try {
-             const rootHandle = await window.showDirectoryPicker({ mode: "read" });
-             await saveDirectoryHandle(rootHandle);
-             saveDirName(rootHandle.name);
-             dirCache = new Map();
-             fsLoading.style.display = "block";
-             fsBreadcrumb.style.display = "none";
-             fsList.style.display = "none";
+            try {
+              const rootHandle = await window.showDirectoryPicker({ mode: "read" });
+              await saveDirectoryHandle(rootHandle);
+              saveDirName(rootHandle.name);
+              rootDirName = rootHandle.name;
+              dirCache = new Map();
+              fsLoading.style.display = "block";
+              fsBreadcrumb.style.display = "none";
+              fsList.style.display = "none";
 
-             await scanDirectory(rootHandle);
+              await scanDirectory(rootHandle);
 
-             fsLoading.style.display = "none";
-             forgetLink.style.display = "inline";
-             renderDirectory([]);
-           } catch (err) {
-             if (err.name !== "AbortError") console.error(err);
-             fsLoading.style.display = "none";
-           }
-         });
+              fsLoading.style.display = "none";
+              forgetLink.style.display = "inline";
+              renderDirectory([]);
+            } catch (err) {
+              if (err.name !== "AbortError") console.error(err);
+              fsLoading.style.display = "none";
+            }
+          });
 
          forgetLink.addEventListener("click", async (e) => {
            e.preventDefault();
@@ -651,15 +666,16 @@
               return;
             }
 
-            // Permission granted — scan and restore
-            regrantBtn.style.display = "none";
-            dirCache = new Map();
-            fsLoading.style.display = "block";
-            fsBreadcrumb.style.display = "none";
-            fsList.style.display = "none";
+             // Permission granted — scan and restore
+             regrantBtn.style.display = "none";
+             rootDirName = dirName;
+             dirCache = new Map();
+             fsLoading.style.display = "block";
+             fsBreadcrumb.style.display = "none";
+             fsList.style.display = "none";
 
-            try {
-              await scanDirectory(savedHandle);
+             try {
+               await scanDirectory(savedHandle);
             } catch (err) {
               console.error("Scan failed:", err);
               await clearDirectoryHandle();
@@ -703,36 +719,55 @@
 
             renderDirectory(validPath);
 
-            // Try to auto-process the stored .docx file
-            if (validPath.length === parentPath.length) {
-              const entry = dirCache.get(parentKey);
-              const docxEntry = entry?.docxFiles.find((f) => f.name === fileName);
-              if (docxEntry) {
-                try {
-                  const file = await docxEntry.handle.getFile();
-                  processFile(file);
-                } catch (err) {
-                  console.warn("Could not read stored file:", err);
-                  // File gone — clear path, already showing directory
-                  localStorage.removeItem(LAST_PATH_KEY);
-                }
-              } else {
-                // File no longer exists — clear stored path, directory already shown
-                localStorage.removeItem(LAST_PATH_KEY);
-              }
-            } else {
-              // Path partially invalid — clear stored path
-              localStorage.removeItem(LAST_PATH_KEY);
-            }
+             // Try to auto-process the stored .docx file
+             if (validPath.length === parentPath.length) {
+               const entry = dirCache.get(parentKey);
+               const docxEntry = entry?.docxFiles.find((f) => f.name === fileName);
+               if (docxEntry) {
+                 try {
+                   const file = await docxEntry.handle.getFile();
+                   processFile(file);
+                   // Collapse directory browser after auto-restore
+                   fsList.style.display = "none";
+                   fsBreadcrumb.style.display = "none";
+                   document.getElementById("show-browser").style.display = "inline";
+                 } catch (err) {
+                   console.warn("Could not read stored file:", err);
+                   // File gone — clear path, already showing directory
+                   localStorage.removeItem(LAST_PATH_KEY);
+                 }
+               } else {
+                 // File no longer exists — clear stored path, directory already shown
+                 localStorage.removeItem(LAST_PATH_KEY);
+               }
+             } else {
+               // Path partially invalid — clear stored path
+               localStorage.removeItem(LAST_PATH_KEY);
+             }
           });
         })();
         // --- End directory browser ---
 
-        fileInput.addEventListener("change", async (e) => {
-          const f = e.target.files?.[0];
-          if (!f) return;
-          processFile(f);
-        });
+         fileInput.addEventListener("change", async (e) => {
+           const f = e.target.files?.[0];
+           if (!f) return;
+           processFile(f);
+         });
+
+         // Toggle browser visibility
+         document.getElementById("show-browser").addEventListener("click", (e) => {
+           e.preventDefault();
+           const showBrowser = document.getElementById("show-browser");
+           if (fsList.style.display === "none") {
+             fsList.style.display = "block";
+             fsBreadcrumb.style.display = "flex";
+             showBrowser.style.display = "none";
+           } else {
+             fsList.style.display = "none";
+             fsBreadcrumb.style.display = "none";
+             showBrowser.style.display = "inline";
+           }
+         });
 
         function resetUI() {
           resultDiv.style.display = "none";
