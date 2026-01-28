@@ -255,6 +255,7 @@
 
       <div id="fs-browser" style="display: none; margin-top: 14px">
         <button id="open-dir-btn">📁 Open Directory</button>
+        <button id="browse-btn" style="display: none; margin-left: 8px"></button>
         <button id="regrant-btn" style="display: none; margin-left: 8px"></button>
         <a href="#" id="forget-dir-link" style="margin-left: 8px; font-size: 12px; display: none">forget</a>
         <div id="fs-restore-msg" class="muted small" style="display: none; margin-top: 6px"></div>
@@ -275,12 +276,11 @@
          id="result"
          style="position: relative; margin-top: 18px; display: none"
        >
-         <div
-           style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap"
-         >
-           <span class="badge" id="filename">?</span>
-           <div class="muted small" id="filesize"></div>
-           <a href="#" id="show-browser" style="font-size: 12px; display: none">📁 Browse files</a>
+          <div
+            style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap"
+          >
+            <span class="badge" id="filename">?</span>
+            <div class="muted small" id="filesize"></div>
          </div>
 
         <div
@@ -489,6 +489,7 @@
          const hasFS = !!window.showDirectoryPicker;
          const fsBrowser = document.getElementById("fs-browser");
          const openDirBtn = document.getElementById("open-dir-btn");
+         const browseBtn = document.getElementById("browse-btn");
          const forgetLink = document.getElementById("forget-dir-link");
          const fsLoading = document.getElementById("fs-loading");
          const fsBreadcrumb = document.getElementById("fs-breadcrumb");
@@ -508,6 +509,7 @@
          let dirCache = null;
          let currentPath = [];
          let rootDirName = null;
+         let hasOpenedDirectory = false;
 
         async function scanDirectory(dirHandle, path = []) {
           const key = path.join("/");
@@ -586,13 +588,13 @@
               el.textContent = `📄 ${docx.name}`;
               el.addEventListener("click", async () => {
                 const file = await docx.handle.getFile();
-                const pathArray = [...path, docx.name];
-                saveLastPath(pathArray);
                 processFile(file);
+                saveLastPath([...path, docx.name]);
                 // Collapse directory browser after file selection
                 fsList.style.display = "none";
                 fsBreadcrumb.style.display = "none";
-                document.getElementById("show-browser").style.display = "inline";
+                browseBtn.textContent = `📁 Browse ${rootDirName}`;
+                browseBtn.style.display = "inline-block";
               });
               fsList.appendChild(el);
             }
@@ -618,6 +620,12 @@
               fsLoading.style.display = "none";
               forgetLink.style.display = "inline";
               renderDirectory([]);
+              
+              // Update button text after first directory opened
+              if (!hasOpenedDirectory) {
+                hasOpenedDirectory = true;
+                openDirBtn.textContent = "📁 Open Another Directory";
+              }
             } catch (err) {
               if (err.name !== "AbortError") console.error(err);
               fsLoading.style.display = "none";
@@ -630,9 +638,13 @@
            clearStoredPath();
            dirCache = null;
            currentPath = [];
+           rootDirName = null;
+           hasOpenedDirectory = false;
            fsBreadcrumb.style.display = "none";
            fsList.style.display = "none";
             forgetLink.style.display = "none";
+            browseBtn.style.display = "none";
+            openDirBtn.textContent = "📁 Open Directory";
             document.getElementById("regrant-btn").style.display = "none";
             document.getElementById("fs-restore-msg").style.display = "none";
          });
@@ -689,6 +701,12 @@
 
             fsLoading.style.display = "none";
             forgetLink.style.display = "inline";
+            
+            // Update button text after auto-restore
+            if (!hasOpenedDirectory) {
+              hasOpenedDirectory = true;
+              openDirBtn.textContent = "📁 Open Another Directory";
+            }
 
             const pathArray = getLastPath();
             if (!pathArray || !pathArray.length) {
@@ -731,7 +749,8 @@
                   // Collapse directory browser after auto-restore
                   fsList.style.display = "none";
                   fsBreadcrumb.style.display = "none";
-                  document.getElementById("show-browser").style.display = "inline";
+                  browseBtn.textContent = `📁 Browse ${rootDirName}`;
+                  browseBtn.style.display = "inline-block";
                 } catch (err) {
                   console.warn("Could not read stored file:", err);
                   // File gone — clear path, already showing directory
@@ -807,6 +826,12 @@
 
           fsLoading.style.display = "none";
           forgetLink.style.display = "inline";
+          
+          // Update button text after regrant restore
+          if (!hasOpenedDirectory) {
+            hasOpenedDirectory = true;
+            openDirBtn.textContent = "📁 Open Another Directory";
+          }
 
           const pathArray = getLastPath();
           if (!pathArray || !pathArray.length) {
@@ -849,7 +874,8 @@
                 // Collapse directory browser after auto-restore
                 fsList.style.display = "none";
                 fsBreadcrumb.style.display = "none";
-                document.getElementById("show-browser").style.display = "inline";
+                browseBtn.textContent = `📁 Browse ${rootDirName}`;
+                browseBtn.style.display = "inline-block";
               } catch (err) {
                 console.warn("Could not read stored file:", err);
                 // File gone — clear path, already showing directory
@@ -873,17 +899,16 @@
          });
 
          // Toggle browser visibility
-         document.getElementById("show-browser").addEventListener("click", (e) => {
+         browseBtn.addEventListener("click", (e) => {
            e.preventDefault();
-           const showBrowser = document.getElementById("show-browser");
            if (fsList.style.display === "none") {
-             fsList.style.display = "block";
+             fsList.style.display = "grid";
              fsBreadcrumb.style.display = "flex";
-             showBrowser.style.display = "none";
+             browseBtn.textContent = `✕ Close ${rootDirName}`;
            } else {
              fsList.style.display = "none";
              fsBreadcrumb.style.display = "none";
-             showBrowser.style.display = "inline";
+             browseBtn.textContent = `📁 Browse ${rootDirName}`;
            }
          });
 
