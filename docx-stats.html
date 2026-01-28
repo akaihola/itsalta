@@ -214,20 +214,33 @@
         background: transparent;
       }
 
-      .fs-list-item {
-        display: block;
-        padding: 4px 8px;
-        cursor: pointer;
-        font-size: 13px;
-        border-radius: 3px;
-        color: #333;
-        text-decoration: none;
-      }
+       .fs-list-item {
+         display: flex;
+         align-items: center;
+         padding: 8px 12px;
+         cursor: pointer;
+         font-size: 13px;
+         border-radius: 3px;
+         color: #333;
+         text-decoration: none;
+         background: #fafafa;
+         border: 1px solid #e0e0e0;
+         min-height: 40px;
+         white-space: nowrap;
+         overflow: hidden;
+         text-overflow: ellipsis;
+       }
 
-      .fs-list-item:hover {
-        background: #f0f0f0;
-      }
-    </style>
+       .fs-list-item:hover {
+         background: #f0f0f0;
+       }
+
+       #fs-list {
+         display: grid !important;
+         grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+         gap: 4px;
+       }
+     </style>
   </head>
   <body>
     <div class="card">
