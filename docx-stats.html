@@ -242,7 +242,9 @@
 
       <div id="fs-browser" style="display: none; margin-top: 14px">
         <button id="open-dir-btn">📁 Open Directory</button>
+        <button id="regrant-btn" style="display: none; margin-left: 8px"></button>
         <a href="#" id="forget-dir-link" style="margin-left: 8px; font-size: 12px; display: none">forget</a>
+        <div id="fs-restore-msg" class="muted small" style="display: none; margin-top: 6px"></div>
         <div id="fs-loading" style="display: none; margin-top: 8px">
           <div class="muted small">Scanning directory…</div>
         </div>
@@ -320,16 +322,96 @@
         const filesizeEl = document.getElementById("filesize");
         const colorSegmentsDiv = document.getElementById("color-segments");
 
-        const {
-          humanBytes,
-          parseZip,
-          getFileData,
-          setProgress: updateProgress,
-          resetProgress,
-          showProgress,
-        } = window.DocxUtils;
+         const {
+           humanBytes,
+           parseZip,
+           getFileData,
+           setProgress: updateProgress,
+           resetProgress,
+           showProgress,
+         } = window.DocxUtils;
 
-        async function processFile(file) {
+         // IndexedDB and localStorage constants
+         const DB_NAME = "docx-stats-db";
+         const STORE_NAME = "handles";
+         const DIR_HANDLE_KEY = "directory-handle";
+         const DIR_NAME_KEY = "docx-stats-dir-name";
+         const LAST_PATH_KEY = "docx-stats-last-path";
+
+         // IndexedDB helpers
+         function openDB() {
+           return new Promise((resolve, reject) => {
+             const req = indexedDB.open(DB_NAME, 1);
+             req.onerror = () => reject(req.error);
+             req.onsuccess = () => resolve(req.result);
+             req.onupgradeneeded = (e) => {
+               const db = e.target.result;
+               if (!db.objectStoreNames.contains(STORE_NAME)) {
+                 db.createObjectStore(STORE_NAME);
+               }
+             };
+           });
+         }
+
+         function saveDirectoryHandle(handle) {
+           return openDB().then((db) => {
+             return new Promise((resolve, reject) => {
+               const tx = db.transaction(STORE_NAME, "readwrite");
+               const store = tx.objectStore(STORE_NAME);
+               const req = store.put(handle, DIR_HANDLE_KEY);
+               req.onerror = () => reject(req.error);
+               req.onsuccess = () => resolve();
+             });
+           });
+         }
+
+         function loadDirectoryHandle() {
+           return openDB().then((db) => {
+             return new Promise((resolve, reject) => {
+               const tx = db.transaction(STORE_NAME, "readonly");
+               const store = tx.objectStore(STORE_NAME);
+               const req = store.get(DIR_HANDLE_KEY);
+               req.onerror = () => reject(req.error);
+               req.onsuccess = () => resolve(req.result ?? null);
+             });
+           });
+         }
+
+         function clearDirectoryHandle() {
+           return openDB().then((db) => {
+             return new Promise((resolve, reject) => {
+               const tx = db.transaction(STORE_NAME, "readwrite");
+               const store = tx.objectStore(STORE_NAME);
+               const req = store.delete(DIR_HANDLE_KEY);
+               req.onerror = () => reject(req.error);
+               req.onsuccess = () => resolve();
+             });
+           });
+         }
+
+         function saveLastPath(pathArray) {
+           localStorage.setItem(LAST_PATH_KEY, JSON.stringify(pathArray));
+         }
+
+         function getLastPath() {
+           const stored = localStorage.getItem(LAST_PATH_KEY);
+           return stored ? JSON.parse(stored) : null;
+         }
+
+         function saveDirName(dirName) {
+           localStorage.setItem(DIR_NAME_KEY, dirName);
+         }
+
+         function getDirName() {
+           return localStorage.getItem(DIR_NAME_KEY);
+         }
+
+         function clearStoredPath() {
+           localStorage.removeItem(LAST_PATH_KEY);
+           localStorage.removeItem(DIR_NAME_KEY);
+         }
+
+         async function processFile(file) {
           const filenameWithoutExt = file.name.replace(/\.[^/.]+$/, "");
           resetUI();
           filenameBadge.textContent = file.name;
@@ -475,49 +557,175 @@
             fsList.appendChild(el);
           }
 
-          for (const docx of entry.docxFiles) {
-            const el = document.createElement("div");
-            el.className = "fs-list-item";
-            el.textContent = `📄 ${docx.name}`;
-            el.addEventListener("click", async () => {
-              const file = await docx.handle.getFile();
-              processFile(file);
-            });
-            fsList.appendChild(el);
-          }
+           for (const docx of entry.docxFiles) {
+             const el = document.createElement("div");
+             el.className = "fs-list-item";
+             el.textContent = `📄 ${docx.name}`;
+             el.addEventListener("click", async () => {
+               const file = await docx.handle.getFile();
+               const pathArray = [...path, docx.name];
+               saveLastPath(pathArray);
+               processFile(file);
+             });
+             fsList.appendChild(el);
+           }
 
           if (!entry.folders.length && !entry.docxFiles.length) {
             fsList.innerHTML = '<div class="muted small">No .docx files here.</div>';
           }
         }
 
-        openDirBtn.addEventListener("click", async () => {
+         openDirBtn.addEventListener("click", async () => {
+           try {
+             const rootHandle = await window.showDirectoryPicker({ mode: "read" });
+             await saveDirectoryHandle(rootHandle);
+             saveDirName(rootHandle.name);
+             dirCache = new Map();
+             fsLoading.style.display = "block";
+             fsBreadcrumb.style.display = "none";
+             fsList.style.display = "none";
+
+             await scanDirectory(rootHandle);
+
+             fsLoading.style.display = "none";
+             forgetLink.style.display = "inline";
+             renderDirectory([]);
+           } catch (err) {
+             if (err.name !== "AbortError") console.error(err);
+             fsLoading.style.display = "none";
+           }
+         });
+
+         forgetLink.addEventListener("click", async (e) => {
+           e.preventDefault();
+           await clearDirectoryHandle();
+           clearStoredPath();
+           dirCache = null;
+           currentPath = [];
+           fsBreadcrumb.style.display = "none";
+           fsList.style.display = "none";
+            forgetLink.style.display = "none";
+            document.getElementById("regrant-btn").style.display = "none";
+            document.getElementById("fs-restore-msg").style.display = "none";
+         });
+        // --- Auto-restore on page load ---
+        const regrantBtn = document.getElementById("regrant-btn");
+        const restoreMsg = document.getElementById("fs-restore-msg");
+
+        (async () => {
+          if (!hasFS) return;
+          let savedHandle;
           try {
-            const rootHandle = await window.showDirectoryPicker({ mode: "read" });
+            savedHandle = await loadDirectoryHandle();
+          } catch {
+            return;
+          }
+          if (!savedHandle) return;
+
+          const dirName = getDirName() || savedHandle.name;
+          regrantBtn.textContent = `🔄 Re-grant access to "${dirName}"`;
+          regrantBtn.style.display = "inline-block";
+
+          regrantBtn.addEventListener("click", async () => {
+            regrantBtn.disabled = true;
+            restoreMsg.style.display = "none";
+
+            let permission;
+            try {
+              permission = await savedHandle.requestPermission({ mode: "read" });
+            } catch (err) {
+              // Directory no longer exists
+              console.warn("Stored directory invalid:", err);
+              await clearDirectoryHandle();
+              clearStoredPath();
+              restoreMsg.textContent = "Directory no longer accessible. Pick a new directory.";
+              restoreMsg.style.display = "block";
+              regrantBtn.style.display = "none";
+              return;
+            }
+
+            if (permission !== "granted") {
+              restoreMsg.textContent = "Permission denied. Pick a new directory or try again.";
+              restoreMsg.style.display = "block";
+              regrantBtn.disabled = false;
+              return;
+            }
+
+            // Permission granted — scan and restore
+            regrantBtn.style.display = "none";
             dirCache = new Map();
             fsLoading.style.display = "block";
             fsBreadcrumb.style.display = "none";
             fsList.style.display = "none";
 
-            await scanDirectory(rootHandle);
+            try {
+              await scanDirectory(savedHandle);
+            } catch (err) {
+              console.error("Scan failed:", err);
+              await clearDirectoryHandle();
+              clearStoredPath();
+              restoreMsg.textContent = "Failed to scan directory. Pick a new one.";
+              restoreMsg.style.display = "block";
+              fsLoading.style.display = "none";
+              return;
+            }
 
             fsLoading.style.display = "none";
             forgetLink.style.display = "inline";
-            renderDirectory([]);
-          } catch (err) {
-            if (err.name !== "AbortError") console.error(err);
-            fsLoading.style.display = "none";
-          }
-        });
 
-        forgetLink.addEventListener("click", (e) => {
-          e.preventDefault();
-          dirCache = null;
-          currentPath = [];
-          fsBreadcrumb.style.display = "none";
-          fsList.style.display = "none";
-          forgetLink.style.display = "none";
-        });
+            const pathArray = getLastPath();
+            if (!pathArray || !pathArray.length) {
+              renderDirectory([]);
+              return;
+            }
+
+            // Navigate to deepest valid ancestor of the stored path
+            const parentPath = pathArray.slice(0, -1);
+            const fileName = pathArray[pathArray.length - 1];
+
+            // Find deepest valid folder path
+            let validPath = [];
+            for (let i = 0; i < parentPath.length; i++) {
+              const testPath = parentPath.slice(0, i + 1);
+              const key = testPath.join("/");
+              if (dirCache.has(key)) {
+                validPath = testPath;
+              } else {
+                break;
+              }
+            }
+
+            // Check if full parent path is valid
+            const parentKey = parentPath.join("/");
+            if (dirCache.has(parentKey)) {
+              validPath = parentPath;
+            }
+
+            renderDirectory(validPath);
+
+            // Try to auto-process the stored .docx file
+            if (validPath.length === parentPath.length) {
+              const entry = dirCache.get(parentKey);
+              const docxEntry = entry?.docxFiles.find((f) => f.name === fileName);
+              if (docxEntry) {
+                try {
+                  const file = await docxEntry.handle.getFile();
+                  processFile(file);
+                } catch (err) {
+                  console.warn("Could not read stored file:", err);
+                  // File gone — clear path, already showing directory
+                  localStorage.removeItem(LAST_PATH_KEY);
+                }
+              } else {
+                // File no longer exists — clear stored path, directory already shown
+                localStorage.removeItem(LAST_PATH_KEY);
+              }
+            } else {
+              // Path partially invalid — clear stored path
+              localStorage.removeItem(LAST_PATH_KEY);
+            }
+          });
+        })();
         // --- End directory browser ---
 
         fileInput.addEventListener("change", async (e) => {
